@@ -130,10 +130,14 @@
 
     <!-- 主舞台：点击画面任意空白处即可平滑穿梭至下一重山河 -->
     <main class="journey-viewport" id="journeyViewport" aria-label="点击画面任意处穿梭立体纸雕长征画卷">
-      <!-- 高清静止原图底板 + 单纹理 60fps 3D 穿梭画布 -->
+      <!-- 6 张预挂载高清原图底板（零 src 切换闪白）+ 单纹理 60fps 3D 穿梭画布 -->
       <div class="canvas-parallax-wrap" id="canvasParallaxWrap">
-        <img id="sceneImgA" class="scene-still is-shown" src="assets/00_cover.webp" alt="九秩山河立体纸雕画卷" width="941" height="1672" fetchpriority="high" decoding="async">
-        <img id="sceneImgB" class="scene-still" src="assets/01_ruijin.webp" alt="" width="941" height="1672" decoding="async" aria-hidden="true">
+        <img class="scene-still is-shown" data-still="0" src="assets/00_cover.webp" alt="九秩山河序卷封面" width="941" height="1672" fetchpriority="high" decoding="async">
+        <img class="scene-still" data-still="1" src="assets/01_ruijin.webp" alt="瑞金于都河纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="2" src="assets/02_zunyi.webp" alt="遵义会议纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="3" src="assets/03_luding.webp" alt="飞夺泸定桥纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="4" src="assets/04_snow_grass.webp" alt="夹金山雪岭纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="5" src="assets/05_huining.webp" alt="会宁三军会师纸雕画卷" width="941" height="1672" decoding="async">
         <canvas id="transitionCanvas" aria-hidden="true"></canvas>
       </div>
 

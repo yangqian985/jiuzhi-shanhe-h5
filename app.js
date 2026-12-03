@@ -302,8 +302,7 @@
   const scrollLoader = document.getElementById('scrollLoader');
   const h5Stage = document.getElementById('h5Stage');
   const journeyViewport = document.getElementById('journeyViewport');
-  const sceneImgA = document.getElementById('sceneImgA');
-  const sceneImgB = document.getElementById('sceneImgB');
+  const sceneStills = Array.from(document.querySelectorAll('.scene-still[data-still]'));
   const transitionCanvas = document.getElementById('transitionCanvas');
   const tCtx = transitionCanvas.getContext('2d', { alpha: false });
   const canvasParallaxWrap = document.getElementById('canvasParallaxWrap');
@@ -436,8 +435,6 @@
      ======================================================================== */
   let canvasW = 0;
   let canvasH = 0;
-  let activeStillEl = sceneImgA;
-  let bufferStillEl = sceneImgB;
   let activeAnimId = null;
 
   function resizeTransitionCanvas() {
@@ -469,22 +466,11 @@
     tCtx.drawImage(sheet, sx, sy, CELL_W, CELL_H, dx, dy, dw, dh);
   }
 
-  function swapStillImage(sceneIdx, crossfade = false) {
+  function swapStillImage(sceneIdx) {
     const safeIdx = Math.max(0, Math.min(5, sceneIdx));
-    const targetSrc = SCENES[safeIdx].webp;
-    if (activeStillEl.getAttribute('src') === targetSrc) return;
-
-    if (!crossfade) {
-      activeStillEl.src = targetSrc;
-      return;
-    }
-
-    bufferStillEl.src = targetSrc;
-    bufferStillEl.classList.add('is-shown');
-    activeStillEl.classList.remove('is-shown');
-    const tmp = activeStillEl;
-    activeStillEl = bufferStillEl;
-    bufferStillEl = tmp;
+    sceneStills.forEach((el, idx) => {
+      el.classList.toggle('is-shown', idx === safeIdx);
+    });
   }
 
   function updateChrome(ch, progressPct = null) {
@@ -601,8 +587,11 @@
         const curPct = startPct + (endPct - startPct) * ease;
         journeyBarFill.style.width = `${curPct.toFixed(1)}%`;
 
-        if (rawT > 0.78 && flightCaption) {
+        if (rawT > 0.76 && flightCaption) {
           flightCaption.classList.remove('is-visible');
+        }
+        if (rawT >= 0.86) {
+          setVisibleOverlay(nextCh);
         }
 
         if (rawT < 1) {
@@ -613,10 +602,12 @@
           isFlying = false;
           h5Stage.classList.remove('is-flying');
           if (flightCaption) flightCaption.classList.remove('is-visible');
-          transitionCanvas.classList.remove('is-playing');
           setVisibleOverlay(nextCh);
           updateChrome(nextCh);
           warmAhead(nextCh);
+          requestAnimationFrame(() => {
+            transitionCanvas.classList.remove('is-playing');
+          });
         }
       };
 
