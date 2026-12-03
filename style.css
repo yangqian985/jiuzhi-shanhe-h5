@@ -555,76 +555,55 @@ button {
 }
 
 /* ==========================================================================
-   核心一镜到底原生滚动容器 + Sticky 60fps Canvas 舞台
+   主舞台：点击画面任意空白处平滑穿梭 + 高清原图底板 + 单纹理 60fps 雪碧画布
    ========================================================================== */
-.journey-scroller {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
-  scrollbar-width: none;
-}
-
-.journey-scroller::-webkit-scrollbar {
-  display: none;
-}
-
-.journey-track {
+.journey-viewport {
   position: relative;
   width: 100%;
-  height: 820%;
-}
-
-.journey-viewport {
-  position: sticky;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
   background: var(--paper);
-}
-
-@media (min-width: 780px) {
-  .journey-viewport {
-    height: min(calc(100dvh - 44px), 840px);
-  }
+  cursor: pointer;
 }
 
 .canvas-parallax-wrap {
   position: absolute;
   inset: -12px;
   z-index: 1;
-  transition: transform 0.24s ease-out;
   will-change: transform;
 }
 
-.cover-fallback-pic {
+.scene-still {
   position: absolute;
   inset: 0;
-  display: block;
-}
-
-.cover-fallback-pic img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center center;
   display: block;
+  opacity: 0;
+  transition: opacity 0.42s ease;
+  pointer-events: none;
 }
 
-#journeyCanvas {
+.scene-still.is-shown {
+  opacity: 1;
+}
+
+#transitionCanvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
+  opacity: 0;
+  pointer-events: none;
   transform: translateZ(0);
-  will-change: contents;
+  will-change: contents, opacity;
+}
+
+#transitionCanvas.is-playing {
+  opacity: 1;
 }
 
 .paper-vignette {
@@ -662,15 +641,36 @@ button {
 }
 
 /* ==========================================================================
-   中景漂浮烫金微粒视差层
+   中景漂浮烫金微粒视差层 & 轻触水波金纹
    ========================================================================== */
-.spark-dust-layer {
+.spark-dust-layer,
+.tap-ripple-layer {
   position: absolute;
   inset: 0;
   z-index: 6;
   pointer-events: none;
   overflow: hidden;
-  transition: transform 0.25s ease-out;
+}
+
+.tap-ripple-layer {
+  z-index: 18;
+}
+
+.tap-ripple {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(229, 192, 123, 0.92);
+  background: radial-gradient(circle, rgba(253, 247, 236, 0.45), transparent 70%);
+  animation: tapRippleExpand 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tapRippleExpand {
+  0% { transform: scale(0.5); opacity: 0.95; }
+  100% { transform: scale(3.2); opacity: 0; }
 }
 
 .dust {
@@ -707,7 +707,7 @@ button {
 }
 
 /* ==========================================================================
-   连续滚动浮层场景（飞行中平滑隐去，抵达景点时从容浮现）
+   场景浮层（穿梭期间柔滑隐去，抵达景点时从容浮现）
    ========================================================================== */
 .scene-overlay {
   position: absolute;
@@ -719,18 +719,26 @@ button {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  will-change: opacity, transform;
+  transform: translate3d(0, 12px, 0);
+  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.28s;
 }
 
-.scene-overlay.is-interactive {
+.scene-overlay.is-active {
+  opacity: 1;
   visibility: visible;
-  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 
-.scene-overlay.is-interactive button,
-.scene-overlay.is-interactive a,
-.scene-overlay.is-interactive input {
+.scene-overlay.is-active button,
+.scene-overlay.is-active a,
+.scene-overlay.is-active input {
   pointer-events: auto;
+}
+
+.overlay-finale.is-active {
+  pointer-events: auto;
+  cursor: default;
 }
 
 /* ==========================================================================
