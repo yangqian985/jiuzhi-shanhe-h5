@@ -584,7 +584,7 @@ button {
   display: block;
   opacity: 0;
   transform: scale(1.045);
-  transition: opacity 0.46s ease, transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.85s ease, transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
@@ -605,10 +605,12 @@ button {
   pointer-events: none;
   transform: translateZ(0);
   will-change: contents, opacity;
+  transition: opacity 0.24s ease;
 }
 
 #transitionCanvas.is-playing {
   opacity: 1;
+  transition: none;
 }
 
 .paper-vignette {
@@ -725,14 +727,14 @@ button {
   visibility: hidden;
   pointer-events: none;
   transform: translate3d(0, 12px, 0);
-  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.28s;
+  transition: opacity 0.42s ease, transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.42s;
 }
 
 .scene-overlay.is-active {
   opacity: 1;
   visibility: visible;
   transform: translate3d(0, 0, 0);
-  transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+  transition: opacity 0.48s ease, transform 0.54s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 
 .scene-overlay.is-active button,
@@ -2142,7 +2144,7 @@ dialog::backdrop {
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.36s ease, transform 0.36s ease;
+  transition: opacity 0.5s ease, transform 0.5s ease;
 }
 
 .flight-caption.is-visible {

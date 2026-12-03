@@ -374,11 +374,11 @@
   }
 
   /* ========================================================================
-     5. 手机友好轻量化雪碧图（1728×2048，严格串行优先加载 t1->t5，零爆显存）
+     5. 手机友好轻量化雪碧图（1728×3072 · 36帧，严格串行优先加载 t1->t5，零爆显存）
      ======================================================================== */
   const SPRITE_COLS = 6;
-  const SPRITE_ROWS = 4;
-  const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS; // 24 帧 (25fps 电影感)
+  const SPRITE_ROWS = 6;
+  const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS; // 36 帧 + 60fps 帧间光学柔融
   const CELL_W = 288;
   const CELL_H = 512;
 
@@ -409,7 +409,7 @@
         spritePromises[segIdx] = null;
         resolve(null);
       };
-      im.src = `assets/transitions/t${segIdx + 1}.webp?v=5`;
+      im.src = `assets/transitions/t${segIdx + 1}.webp?v=6`;
     });
 
     spritePromises[segIdx] = p;
@@ -457,7 +457,7 @@
     }
   }
 
-  function drawSpriteCell(sheet, frameIdx) {
+  function drawSpriteCell(sheet, frameIdx, alpha = 1) {
     if (!sheet || !canvasW || !canvasH) return;
     const k = Math.max(0, Math.min(SPRITE_FRAMES - 1, frameIdx));
     const col = k % SPRITE_COLS;
@@ -472,7 +472,22 @@
     const dx = (canvasW - dw) * 0.5;
     const dy = (canvasH - dh) * 0.5;
 
+    tCtx.globalAlpha = alpha;
     tCtx.drawImage(sheet, sx, sy, CELL_W, CELL_H, dx, dy, dw, dh);
+  }
+
+  // 60fps 帧间光学柔融：缓慢运镜下依然丝滑连贯，绝不跳帧卡顿
+  function drawSpriteInterpolated(sheet, fFloat) {
+    const clamped = Math.max(0, Math.min(SPRITE_FRAMES - 1, fFloat));
+    const baseIdx = Math.floor(clamped);
+    const nextIdx = Math.min(SPRITE_FRAMES - 1, baseIdx + 1);
+    const blend = clamped - baseIdx;
+
+    drawSpriteCell(sheet, baseIdx, 1);
+    if (nextIdx !== baseIdx && blend > 0.015) {
+      drawSpriteCell(sheet, nextIdx, blend);
+    }
+    tCtx.globalAlpha = 1;
   }
 
   function swapStillImage(sceneIdx) {
@@ -559,7 +574,7 @@
       if (myToken !== transitionToken) return;
     }
 
-    // 情况 A：相邻纸雕站且雪碧图就绪 -> ~950ms 丝滑 3D 穿梭电影转场！
+    // 情况 A：相邻纸雕站且雪碧图就绪 -> 2.15s 从容舒缓的 60fps 电影级纸雕穿梭转场
     if (isAdjacentSceneFlight && sheet) {
       resizeTransitionCanvas();
       isFlying = true;
@@ -571,41 +586,35 @@
         flightCaption.classList.add('is-visible');
       }
 
-      swapStillImage(nextCh);
+      drawSpriteInterpolated(sheet, diff > 0 ? 0 : SPRITE_FRAMES - 1);
       transitionCanvas.classList.add('is-playing');
-      drawSpriteCell(sheet, diff > 0 ? 0 : SPRITE_FRAMES - 1);
+      swapStillImage(nextCh);
 
       const startPct = (fromCh / 6) * 100;
       const endPct = (nextCh / 6) * 100;
-      const duration = 960;
+      const duration = 2150;
       const startTime = performance.now();
-      let lastCell = -1;
 
       updateChrome(nextCh, startPct);
 
       const tick = (now) => {
         if (myToken !== transitionToken) return;
         const rawT = Math.min(1, (now - startTime) / duration);
-        const ease = rawT < 0.5
-          ? 2 * rawT * rawT
-          : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+        // 舒缓正弦缓入缓出：起步轻柔、中段匀速沉稳、落位如缓推展卷
+        const ease = 0.5 - 0.5 * Math.cos(Math.PI * rawT);
 
         const fFloat = diff > 0
           ? ease * (SPRITE_FRAMES - 1)
           : (1 - ease) * (SPRITE_FRAMES - 1);
-        const cell = Math.round(fFloat);
-        if (cell !== lastCell) {
-          drawSpriteCell(sheet, cell);
-          lastCell = cell;
-        }
+        drawSpriteInterpolated(sheet, fFloat);
 
         const curPct = startPct + (endPct - startPct) * ease;
         journeyBarFill.style.width = `${curPct.toFixed(1)}%`;
 
-        if (rawT > 0.76 && flightCaption) {
+        if (rawT > 0.78 && flightCaption) {
           flightCaption.classList.remove('is-visible');
         }
-        if (rawT >= 0.86) {
+        if (rawT >= 0.88) {
           setVisibleOverlay(nextCh);
         }
 
