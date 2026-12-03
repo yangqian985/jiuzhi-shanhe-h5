@@ -215,11 +215,14 @@
   let bgmPlaying = false;
   let bgmTimer = null;
   let audioCtx = null;
+  let noiseBuffer = null;
+  let reverbNode = null;
+  let bgmNodes = null;
   let currentPostcardBlobUrl = null;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ========================================================================
-     3. 独立音效体系：古琴五声氛围循环 + 交互音效
+     3. 庄重展厅级声景体系：低沉大提琴展厅长音 + 物理材质拟音（宣纸/印章/青铜编钟）
      ======================================================================== */
   function ensureAudio() {
     if (!audioCtx) {
@@ -229,24 +232,141 @@
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
+    if (audioCtx && !noiseBuffer) {
+      // 生成柔和粉红/棕噪缓冲，用于宣纸拂动与印章落纸质感
+      const len = Math.floor(audioCtx.sampleRate * 1.2);
+      noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.045 * white) / 1.045;
+        data[i] = last * 3.2;
+      }
+    }
+    if (audioCtx && !reverbNode) {
+      // 生成 2.4 秒温暖展厅混响脉冲，消除干涩电子味
+      const rate = audioCtx.sampleRate;
+      const len = Math.floor(rate * 2.4);
+      const impulse = audioCtx.createBuffer(2, len, rate);
+      for (let ch = 0; ch < 2; ch++) {
+        const buf = impulse.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+          const decay = Math.pow(1 - i / len, 2.8);
+          lp = lp * 0.72 + (Math.random() * 2 - 1) * 0.28;
+          buf[i] = lp * decay * 0.45;
+        }
+      }
+      const conv = audioCtx.createConvolver();
+      conv.buffer = impulse;
+      const wet = audioCtx.createGain();
+      wet.gain.value = 0.55;
+      conv.connect(wet);
+      wet.connect(audioCtx.destination);
+      reverbNode = conv;
+    }
   }
 
-  function playPluck(freq, duration = 0.55, volume = 0.05, delay = 0, type = 'triangle') {
+  // 宣纸舒展 / 轻拂拟音（物理带通滤波）
+  function playPaperBrush(duration = 0.38, volume = 0.085, startFreq = 540, endFreq = 240) {
+    ensureAudio();
+    if (!audioCtx || !noiseBuffer) return;
+    try {
+      const now = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(startFreq, now);
+      filter.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+      filter.Q.value = 1.35;
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + duration * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now, Math.random() * 0.35, duration + 0.05);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  // 实木印章落纸闷响（低频木质冲击 + 极短纸面压触）
+  function playSealThud() {
+    ensureAudio();
+    if (!audioCtx) return;
+    try {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const lp = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(122, now);
+      osc.frequency.exponentialRampToValueAtTime(46, now + 0.13);
+
+      lp.type = 'lowpass';
+      lp.frequency.value = 240;
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(audioCtx.destination);
+      if (reverbNode) gain.connect(reverbNode);
+      osc.start(now);
+      osc.stop(now + 0.22);
+
+      // 叠一层极短的印泥压纸摩擦声
+      playPaperBrush(0.075, 0.06, 980, 380);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  // 浑厚低沉的青铜编钟 / 古琴散音泛音（用于展厅远景与集齐五印礼成）
+  function playSolemnBell(freq = 146.83, duration = 3.4, volume = 0.048, delay = 0) {
     ensureAudio();
     if (!audioCtx) return;
     try {
       const now = audioCtx.currentTime + delay;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + duration + 0.04);
+      const master = audioCtx.createGain();
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(freq * 4.2, now);
+      lp.frequency.exponentialRampToValueAtTime(freq * 1.4, now + duration * 0.85);
+
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(volume, now + 0.045);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      // 基频 + 纯五度/八度温润泛音，低沉庄严
+      const partials = [
+        [1, 1.0],
+        [2, 0.26],
+        [2.996, 0.08]
+      ];
+      partials.forEach(([ratio, amp]) => {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * ratio, now);
+        g.gain.value = amp;
+        osc.connect(g);
+        g.connect(lp);
+        osc.start(now);
+        osc.stop(now + duration + 0.08);
+      });
+
+      lp.connect(master);
+      master.connect(audioCtx.destination);
+      if (reverbNode) master.connect(reverbNode);
     } catch (_) {
       /* ignore */
     }
@@ -254,29 +374,104 @@
 
   const sfx = {
     pageTurn() {
-      playPluck(392.0, 0.28, 0.03, 0);
-      playPluck(523.25, 0.34, 0.028, 0.07);
+      // 翻页/穿梭：柔和宣纸舒展拂风声，克制无电子音
+      playPaperBrush(0.42, 0.075, 520, 220);
     },
     stamp() {
-      playPluck(523.25, 0.34, 0.055, 0);
-      playPluck(659.25, 0.42, 0.05, 0.08);
-      playPluck(783.99, 0.58, 0.048, 0.16);
+      // 盖下朱砂篆印：厚重实木落纸闷响
+      playSealThud();
     },
     gentle() {
-      playPluck(329.63, 0.24, 0.032, 0);
+      // 展开史话/轻选：极轻纸张触碰声
+      playPaperBrush(0.16, 0.04, 460, 260);
+    },
+    complete() {
+      // 集齐五枚篆印：一声浑厚悠远的青铜编钟共鸣（D3 + A2 和声）
+      playSolemnBell(110.0, 4.2, 0.055, 0);
+      playSolemnBell(146.83, 4.6, 0.048, 0.28);
     }
   };
 
-  const BGM_PHRASE = [
-    [261.63, 0], [329.63, 0.9], [392.0, 1.8], [523.25, 2.7],
-    [440.0, 3.8], [392.0, 4.7], [329.63, 5.7], [293.66, 6.7]
-  ];
+  // 展厅远景低音散音序列（D 羽调式低音区，每 7 秒仅响一声，庄严克制）
+  const BGM_ACCENT_NOTES = [146.83, 110.0, 130.81, 146.83, 174.61, 130.81, 110.0, 98.0];
+  let bgmNoteIdx = 0;
 
-  function playBgmCycle() {
+  function startBgmDrone() {
+    ensureAudio();
+    if (!audioCtx || bgmNodes) return;
+    try {
+      const now = audioCtx.currentTime;
+      const master = audioCtx.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(0.042, now + 2.2);
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(290, now);
+      filter.Q.value = 0.7;
+
+      // 缓慢呼吸感滤波器 LFO（约 14 秒一呼一吸）
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      lfo.type = 'sine';
+      lfo.frequency.value = 0.072;
+      lfoGain.gain.value = 95;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      lfo.start(now);
+
+      // 低音大提琴空五度铺底（D2 + 微微失谐 D2 + A2 + D3），庄重厚实
+      const voices = [
+        [73.42, 'sawtooth', 0.32],
+        [73.78, 'triangle', 0.36],
+        [110.0, 'triangle', 0.24],
+        [146.55, 'sine', 0.16]
+      ];
+      const oscs = voices.map(([freq, type, vol]) => {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, now);
+        g.gain.value = vol;
+        o.connect(g);
+        g.connect(filter);
+        o.start(now);
+        return o;
+      });
+
+      filter.connect(master);
+      master.connect(audioCtx.destination);
+      if (reverbNode) master.connect(reverbNode);
+
+      bgmNodes = { master, oscs, lfo };
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  function stopBgmDrone() {
+    if (!bgmNodes || !audioCtx) return;
+    const { master, oscs, lfo } = bgmNodes;
+    bgmNodes = null;
+    try {
+      const now = audioCtx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+      setTimeout(() => {
+        oscs.forEach((o) => { try { o.stop(); } catch (_) {} });
+        try { lfo.stop(); } catch (_) {}
+      }, 1250);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  function playBgmAccent() {
     if (!bgmPlaying) return;
-    BGM_PHRASE.forEach(([freq, delay]) => {
-      playPluck(freq, 1.5, 0.018, delay, 'sine');
-    });
+    const freq = BGM_ACCENT_NOTES[bgmNoteIdx % BGM_ACCENT_NOTES.length];
+    bgmNoteIdx += 1;
+    playSolemnBell(freq, 4.4, 0.022, 0);
   }
 
   function setBgm(on) {
@@ -286,13 +481,17 @@
       bgmTimer = null;
     }
     if (bgmPlaying) {
-      ensureAudio();
-      playBgmCycle();
-      bgmTimer = setInterval(playBgmCycle, 8200);
+      startBgmDrone();
+      setTimeout(() => {
+        if (bgmPlaying) playBgmAccent();
+      }, 1600);
+      bgmTimer = setInterval(playBgmAccent, 7200);
+    } else {
+      stopBgmDrone();
     }
     if (bgmToggleBtn) {
       bgmToggleBtn.classList.toggle('is-playing', bgmPlaying);
-      bgmToggleBtn.setAttribute('aria-label', bgmPlaying ? '静音古琴雅韵背景音' : '开启古琴雅韵背景音');
+      bgmToggleBtn.setAttribute('aria-label', bgmPlaying ? '静音展厅庄重氛围音' : '开启展厅庄重氛围音');
     }
   }
 
@@ -907,7 +1106,7 @@
   startJourneyBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setBgm(true);
-    sfx.stamp();
+    sfx.pageTurn();
     goToChapter(1, { silent: true });
   });
 
@@ -1018,9 +1217,7 @@
       sideRail.classList.remove('all-lit-celebrate');
       void sideRail.offsetWidth;
       sideRail.classList.add('all-lit-celebrate');
-      [261.63, 293.66, 329.63, 392.0, 440.0].forEach((freq, i) => {
-        playPluck(freq, 0.42, 0.045, i * 0.14, 'sine');
-      });
+      sfx.complete();
     }
   }
 
