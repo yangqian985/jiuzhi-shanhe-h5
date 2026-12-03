@@ -14,7 +14,37 @@
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://yangqian985.github.io/jiuzhi-shanhe-h5/">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=7">
+  <script>
+    /* 图片 / 动画多线路加速：GitHub Pages 走 jsDelivr 三节点自动故障切换 + 原站兜底；国内云 / 本地直连同源优先 */
+    (function () {
+      var PIN = '02cbcdb1331e20a4d3752790c4f9a43b9f8c6065';
+      var R = '/gh/yangqian985/jiuzhi-shanhe-h5@' + PIN + '/';
+      var h = (location && location.hostname) || '';
+      var isGh = /github\.io$/i.test(h);
+      var cdn = [
+        'https://fastly.jsdelivr.net' + R,
+        'https://gcore.jsdelivr.net' + R,
+        'https://cdn.jsdelivr.net' + R
+      ];
+      window.ASSET_HOSTS = isGh ? cdn.concat(['']) : [''].concat(cdn);
+      window.ACTIVE_HOST_IDX = 0;
+      window.assetUrl = function (relPath, hostIdx) {
+        var idx = typeof hostIdx === 'number' ? hostIdx : window.ACTIVE_HOST_IDX;
+        return (window.ASSET_HOSTS[idx] || '') + relPath;
+      };
+      window.assetFallback = function (img) {
+        var i = (Number(img.getAttribute('data-host')) || 0) + 1;
+        if (i >= window.ASSET_HOSTS.length) return;
+        img.setAttribute('data-host', String(i));
+        if (i > window.ACTIVE_HOST_IDX) window.ACTIVE_HOST_IDX = i;
+        img.src = (window.ASSET_HOSTS[i] || '') + img.getAttribute('data-asset');
+      };
+    })();
+  </script>
+  <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://gcore.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <!-- 首屏加载展卷仪式层 -->
@@ -132,12 +162,21 @@
     <main class="journey-viewport" id="journeyViewport" aria-label="点击画面任意处穿梭立体纸雕长征画卷">
       <!-- 6 张预挂载高清原图底板（零 src 切换闪白）+ 单纹理 60fps 3D 穿梭画布 -->
       <div class="canvas-parallax-wrap" id="canvasParallaxWrap">
-        <img class="scene-still is-shown" data-still="0" src="assets/00_cover.webp" alt="九秩山河序卷封面" width="941" height="1672" fetchpriority="high" decoding="async">
-        <img class="scene-still" data-still="1" src="assets/01_ruijin.webp" alt="瑞金于都河纸雕画卷" width="941" height="1672" decoding="async">
-        <img class="scene-still" data-still="2" src="assets/02_zunyi.webp" alt="遵义会议纸雕画卷" width="941" height="1672" decoding="async">
-        <img class="scene-still" data-still="3" src="assets/03_luding.webp" alt="飞夺泸定桥纸雕画卷" width="941" height="1672" decoding="async">
-        <img class="scene-still" data-still="4" src="assets/04_snow_grass.webp" alt="夹金山雪岭纸雕画卷" width="941" height="1672" decoding="async">
-        <img class="scene-still" data-still="5" src="assets/05_huining.webp" alt="会宁三军会师纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still is-shown" data-still="0" data-asset="assets/00_cover.webp" src="assets/00_cover.webp" onerror="assetFallback(this)" alt="九秩山河序卷封面" width="941" height="1672" fetchpriority="high" decoding="async">
+        <script>
+          (function(){
+            var c = document.querySelector('.scene-still[data-still="0"]');
+            if (c && window.ASSET_HOSTS && window.ASSET_HOSTS[0]) {
+              c.setAttribute('data-host', '0');
+              c.src = window.ASSET_HOSTS[0] + 'assets/00_cover.webp';
+            }
+          })();
+        </script>
+        <img class="scene-still" data-still="1" data-asset="assets/01_ruijin.webp" onerror="assetFallback(this)" alt="瑞金于都河纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="2" data-asset="assets/02_zunyi.webp" onerror="assetFallback(this)" alt="遵义会议纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="3" data-asset="assets/03_luding.webp" onerror="assetFallback(this)" alt="飞夺泸定桥纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="4" data-asset="assets/04_snow_grass.webp" onerror="assetFallback(this)" alt="夹金山雪岭纸雕画卷" width="941" height="1672" decoding="async">
+        <img class="scene-still" data-still="5" data-asset="assets/05_huining.webp" onerror="assetFallback(this)" alt="会宁三军会师纸雕画卷" width="941" height="1672" decoding="async">
         <canvas id="transitionCanvas" aria-hidden="true"></canvas>
       </div>
 
@@ -686,6 +725,6 @@
 
   <canvas id="postcardCanvas" width="1080" height="1920" hidden></canvas>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

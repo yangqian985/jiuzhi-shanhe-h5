@@ -583,8 +583,8 @@ button {
   object-position: center center;
   display: block;
   opacity: 0;
-  transform: scale(1.045);
-  transition: opacity 0.85s ease, transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale(1.085);
+  transition: opacity 0.9s ease, transform 1.15s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 

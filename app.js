@@ -374,8 +374,10 @@
   }
 
   /* ========================================================================
-     5. 高清雪碧图（每段 36 帧拆为 2 张 2808×2496，单帧 468×832；
-        严格串行加载 + 只保留当前前后两段解码，手机显存安全）
+     5. 多节点 CDN 加速 + 高清雪碧图（每段 36 帧拆为 2 张 2808×2496，单帧 468×832）
+        - GitHub Pages 自动优先走 jsDelivr 三节点并记住最快节点，失败自动切换至原站
+        - 国内云 / 本地自动优先走同源直连
+        - 后台顺序预载全部 5 段进浏览器缓存，同时仅保留当前前后两段解码态，兼顾零卡顿与省内存
      ======================================================================== */
   const SPRITE_COLS = 6;
   const SPRITE_ROWS = 3;
@@ -384,26 +386,94 @@
   const SPRITE_FRAMES = FRAMES_PER_SHEET * SHEETS_PER_SEG; // 36 帧
   const CELL_W = 468;
   const CELL_H = 832;
-  const SPRITE_VER = 7;
+  const SPRITE_VER = 8;
 
-  const spriteCache = new Array(5).fill(null); // 每项为 [sheet0, sheet1]
-  const spritePromises = new Array(5).fill(null);
-  let seqQueueRunning = false;
+  const ASSET_HOSTS = Array.isArray(window.ASSET_HOSTS) && window.ASSET_HOSTS.length
+    ? window.ASSET_HOSTS
+    : [''];
 
-  function loadImage(src) {
+  function getHostOrder() {
+    const start = Math.max(0, Math.min(ASSET_HOSTS.length - 1, Number(window.ACTIVE_HOST_IDX) || 0));
+    const order = [];
+    for (let i = start; i < ASSET_HOSTS.length; i++) order.push(i);
+    for (let i = 0; i < start; i++) order.push(i);
+    return order;
+  }
+
+  function tryLoadSingleImage(url, { crossOrigin = false, timeoutMs = 6500 } = {}) {
     return new Promise((resolve) => {
       const im = new Image();
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = setTimeout(() => {
+        im.onload = im.onerror = null;
+        im.src = '';
+        done(null);
+      }, timeoutMs);
+
+      if (crossOrigin && /^https?:\/\//i.test(url)) {
+        im.crossOrigin = 'anonymous';
+      }
       im.decoding = 'async';
       im.onload = () => {
         if (typeof im.decode === 'function') {
-          im.decode().then(() => resolve(im)).catch(() => resolve(im));
+          im.decode().then(() => done(im)).catch(() => done(im));
         } else {
-          resolve(im);
+          done(im);
         }
       };
-      im.onerror = () => resolve(null);
-      im.src = src;
+      im.onerror = () => done(null);
+      im.src = url;
     });
+  }
+
+  async function loadAssetImage(relPath, { crossOrigin = false, timeoutMs = 6500, bustVer = false } = {}) {
+    const order = getHostOrder();
+    for (const hostIdx of order) {
+      const prefix = ASSET_HOSTS[hostIdx] || '';
+      // jsDelivr 已锁定精确 commit，无需 query string；本地相对路径附带版本号防微信缓存
+      const url = prefix
+        ? `${prefix}${relPath}`
+        : (bustVer ? `${relPath}?v=${SPRITE_VER}` : relPath);
+      const im = await tryLoadSingleImage(url, { crossOrigin, timeoutMs });
+      if (im) {
+        window.ACTIVE_HOST_IDX = hostIdx;
+        return im;
+      }
+    }
+    return null;
+  }
+
+  function ensureStillLoaded(sceneIdx) {
+    const el = sceneStills[sceneIdx];
+    if (!el || el.getAttribute('src')) return;
+    const rel = el.getAttribute('data-asset');
+    if (!rel) return;
+    const idx = Math.max(0, Math.min(ASSET_HOSTS.length - 1, Number(window.ACTIVE_HOST_IDX) || 0));
+    el.setAttribute('data-host', String(idx));
+    el.src = (ASSET_HOSTS[idx] || '') + rel;
+  }
+
+  const spriteCache = new Array(5).fill(null); // 每项为 [sheet0, sheet1]
+  const spritePromises = new Array(5).fill(null);
+  const spriteCachedOnDisk = new Array(5).fill(false);
+  let firstSegProgress = 0; // 0, 50, 100
+  let bgWarmStarted = false;
+
+  function updatePreloadHint() {
+    if (isFlying || currentChapter !== 0 || !journeyBarStatus) return;
+    if (spriteCache[0]) {
+      journeyBarStatus.textContent = '立体转场已就绪 · 轻触任意处';
+    } else if (firstSegProgress > 0) {
+      journeyBarStatus.textContent = `展卷预载中 ${firstSegProgress}%…`;
+    } else {
+      journeyBarStatus.textContent = '正在展卷 · 准备立体转场…';
+    }
   }
 
   function loadSprite(segIdx) {
@@ -412,16 +482,32 @@
     if (spritePromises[segIdx]) return spritePromises[segIdx];
 
     const p = (async () => {
-      const sheets = [];
+      let loadedInSeg = 0;
+      const tasks = [];
       for (let s = 0; s < SHEETS_PER_SEG; s++) {
-        const im = await loadImage(`assets/transitions/t${segIdx + 1}_${s}.webp?v=${SPRITE_VER}`);
-        if (!im) {
-          spritePromises[segIdx] = null;
-          return null;
-        }
-        sheets.push(im);
+        const rel = `assets/transitions/t${segIdx + 1}_${s}.webp`;
+        tasks.push(
+          loadAssetImage(rel, { timeoutMs: 7000, bustVer: true }).then((im) => {
+            if (im && segIdx === 0) {
+              loadedInSeg += 1;
+              firstSegProgress = Math.round((loadedInSeg / SHEETS_PER_SEG) * 100);
+              updatePreloadHint();
+            }
+            return im;
+          })
+        );
+      }
+      const sheets = await Promise.all(tasks);
+      if (sheets.some((im) => !im)) {
+        spritePromises[segIdx] = null;
+        return null;
       }
       spriteCache[segIdx] = sheets;
+      spriteCachedOnDisk[segIdx] = true;
+      if (segIdx === 0) {
+        firstSegProgress = 100;
+        updatePreloadHint();
+      }
       return sheets;
     })();
 
@@ -429,7 +515,7 @@
     return p;
   }
 
-  // 只保留当前站前后两段的高清雪碧图，其余释放，避免手机 WebView 显存溢出
+  // 只保留当前站前后两段的解码态，其余释放显存（文件已在浏览器 HTTP 缓存中，再取几乎瞬开）
   function releaseFarSprites(chapter) {
     for (let i = 0; i < 5; i++) {
       if (i === chapter || i === chapter - 1) continue;
@@ -441,21 +527,55 @@
     }
   }
 
-  // 严格按序加载：先下一段（前进），再上一段（回退）
+  // 后台按序将所有站高清图和转场素材预热到浏览器缓存，避免访客翻到后面卡成 PPT
+  async function warmAllInBackground() {
+    if (bgWarmStarted) return;
+    bgWarmStarted = true;
+    // 优先保证第 1 段转场与第 1 站原图秒就绪
+    ensureStillLoaded(1);
+    await loadSprite(0);
+
+    for (let seg = 1; seg < 5; seg++) {
+      ensureStillLoaded(seg + 1);
+      if (!spriteCachedOnDisk[seg]) {
+        // 后台轻量化拉取到浏览器磁盘缓存，不长期占用 GPU 显存
+        let ok = 0;
+        for (let s = 0; s < SHEETS_PER_SEG; s++) {
+          const im = await loadAssetImage(`assets/transitions/t${seg + 1}_${s}.webp`, { timeoutMs: 8500, bustVer: true });
+          if (im) {
+            ok += 1;
+            if (seg !== currentChapter && seg !== currentChapter - 1) {
+              im.src = '';
+            }
+          }
+        }
+        if (ok === SHEETS_PER_SEG) spriteCachedOnDisk[seg] = true;
+      }
+    }
+    // 同步把明信片缩略图切到最快线路
+    document.querySelectorAll('.scene-thumb img').forEach((img) => {
+      const rel = img.getAttribute('data-asset') || img.getAttribute('src');
+      if (rel && !/^https?:\/\//i.test(rel)) {
+        const prefix = ASSET_HOSTS[window.ACTIVE_HOST_IDX] || '';
+        if (prefix) img.src = prefix + rel;
+      }
+    });
+  }
+
   async function warmAhead(chapter) {
-    if (seqQueueRunning) return;
-    seqQueueRunning = true;
+    ensureStillLoaded(Math.min(5, chapter));
+    ensureStillLoaded(Math.min(5, chapter + 1));
     releaseFarSprites(chapter);
-    const order = [chapter, chapter - 1].filter((i) => i >= 0 && i < 5);
-    for (const seg of order) {
+    const priority = [chapter, chapter - 1].filter((i) => i >= 0 && i < 5);
+    for (const seg of priority) {
       if (!spriteCache[seg]) {
         await loadSprite(seg);
       }
     }
-    seqQueueRunning = false;
+    warmAllInBackground();
   }
 
-  function waitForSprite(segIdx, timeoutMs = 1500) {
+  function waitForSprite(segIdx, timeoutMs = 4500) {
     if (spriteCache[segIdx]) return Promise.resolve(spriteCache[segIdx]);
     return Promise.race([
       loadSprite(segIdx),
@@ -524,6 +644,7 @@
 
   function swapStillImage(sceneIdx) {
     const safeIdx = Math.max(0, Math.min(5, sceneIdx));
+    ensureStillLoaded(safeIdx);
     sceneStills.forEach((el, idx) => {
       el.classList.toggle('is-shown', idx === safeIdx);
     });
@@ -546,7 +667,7 @@
       if (isFlying) {
         journeyBarStatus.textContent = '镜头穿梭中…';
       } else if (ch === 0) {
-        journeyBarStatus.textContent = '轻触任意处跳转';
+        updatePreloadHint();
       } else {
         journeyBarStatus.textContent = `已集 ${litN}/5 印 · 轻触下一站`;
       }
@@ -576,10 +697,12 @@
   }
 
   let transitionToken = 0;
+  let isWaitingSprite = false;
 
   async function goToChapter(targetCh, { silent = false, instant = false } = {}) {
     const nextCh = Math.max(0, Math.min(6, targetCh));
     if (nextCh === currentChapter && !isFlying) return;
+    if (isWaitingSprite && nextCh === currentChapter + 1) return;
 
     const myToken = ++transitionToken;
 
@@ -601,8 +724,23 @@
 
     let sheet = null;
     if (isAdjacentSceneFlight) {
-      // 如果对应雪碧图已在加载中，最多等待 850ms 确保手机端也一定能播真 3D 穿梭动画
-      sheet = await waitForSprite(segIdx, 850);
+      ensureStillLoaded(nextCh);
+      // 若尚未预载完，给出柔和“云墨展卷中”提示并最多等待 4.5s，避免网速稍慢就草率退化成静态切图
+      let waitHintTimer = null;
+      if (!spriteCache[segIdx]) {
+        waitHintTimer = setTimeout(() => {
+          if (myToken !== transitionToken || spriteCache[segIdx]) return;
+          if (flightCaption) {
+            flightCaption.textContent = '云墨展卷中 · 请稍候…';
+            flightCaption.classList.add('is-visible');
+          }
+          if (journeyBarStatus) journeyBarStatus.textContent = '正在加载立体动画…';
+        }, 180);
+      }
+      isWaitingSprite = true;
+      sheet = await waitForSprite(segIdx, 4500);
+      isWaitingSprite = false;
+      if (waitHintTimer) clearTimeout(waitHintTimer);
       if (myToken !== transitionToken) return;
     }
 
@@ -1082,12 +1220,15 @@
     });
   });
 
-  function loadImage(src) {
+  async function loadPostcardImage(relPath) {
+    const im = await loadAssetImage(relPath, { crossOrigin: true, timeoutMs: 8000 });
+    if (im) return im;
+    // 最终兜底：同源直连加载，确保 Canvas 导出不跨域报错
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = reject;
-      img.src = src;
+      img.src = relPath;
     });
   }
 
@@ -1243,7 +1384,7 @@
     ctx.fillStyle = '#f6e4ca';
     ctx.fillRect(0, 0, W, H);
 
-    const img = await loadImage(scene.src);
+    const img = await loadPostcardImage(scene.src);
     ctx.save();
     ctx.beginPath();
     ctx.rect(42, 42, W - 84, 1140);
