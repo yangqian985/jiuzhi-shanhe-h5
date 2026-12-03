@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#F3DEC4">
+  <title>九秩山河 · 纸雕长征卷（1936—2026）</title>
+  <meta name="description" content="纪念中国工农红军长征胜利90周年互动纸雕数字画卷——吉林建筑科技学院第五届大学生网络文化节">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 电脑端优雅外框提示（手机端自动隐藏，全屏直出） -->
+  <aside class="desktop-frame-info" aria-label="展卷导览">
+    <div class="desktop-brand">
+      <span class="desktop-seal" aria-hidden="true">九秩</span>
+      <div>
+        <p class="desktop-kicker">吉林建筑科技学院 · 第五届大学生网络文化节</p>
+        <h2 class="desktop-title">九秩山河 · 纸雕长征卷</h2>
+        <p class="desktop-sub">纪念中国工农红军长征胜利90周年（1936—2026）</p>
+      </div>
+    </div>
+    <p class="desktop-hint">
+      本作品为手机竖屏互动 H5，支持上下滑屏、滚轮切换与键盘方向键翻阅；点击每屏金色星火坐标可解锁史话并集章，末屏可定制保存高清纪念明信片。
+    </p>
+    <nav class="desktop-quick-nav" aria-label="章节快捷跳转">
+      <button type="button" class="dq-btn is-active" data-goto="0">序 · 纸雕启卷</button>
+      <button type="button" class="dq-btn" data-goto="1">壹 · 瑞金启程</button>
+      <button type="button" class="dq-btn" data-goto="2">贰 · 遵义转折</button>
+      <button type="button" class="dq-btn" data-goto="3">叁 · 飞夺泸定</button>
+      <button type="button" class="dq-btn" data-goto="4">肆 · 雪岭丹心</button>
+      <button type="button" class="dq-btn" data-goto="5">伍 · 会宁会师</button>
+      <button type="button" class="dq-btn" data-goto="6">终 · 薪火明信片</button>
+    </nav>
+    <div class="desktop-status">
+      <span class="desktop-status-label">星火集章进度</span>
+      <strong id="desktopProgressText">0 / 5 处已点亮</strong>
+    </div>
+  </aside>
+
+  <!-- 手机端全屏 / 电脑端居中画轴容器 -->
+  <div class="h5-stage">
+    <!-- 顶部极简浮层控制栏 -->
+    <header class="top-hud">
+      <div class="hud-badge" id="hudChapterBadge" aria-live="polite">
+        <span class="hud-dot" aria-hidden="true"></span>
+        <span id="hudChapterText">序卷 · 1936—2026</span>
+      </div>
+      <div class="hud-actions">
+        <span class="hud-sparks" id="hudSparks" title="已点亮星火数">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6.1 4.5 2.3 7.3L12 16.8l-6.2 4.4 2.3-7.3L2 9.4h7.6z"/></svg>
+          <span id="hudSparkCount">0/5</span>
+        </span>
+        <button type="button" class="hud-audio-btn" id="audioToggleBtn" aria-label="开启雅韵音效">
+          <svg class="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+          <svg class="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 右侧垂直星火导览进度轴 -->
+    <nav class="side-rail" aria-label="画卷页面导览">
+      <button type="button" class="rail-dot is-active" data-goto="0" aria-label="序卷 封面"><span class="rail-tip">序</span></button>
+      <button type="button" class="rail-dot" data-goto="1" data-station-dot="0" aria-label="壹 瑞金启程"><span class="rail-tip">壹</span></button>
+      <button type="button" class="rail-dot" data-goto="2" data-station-dot="1" aria-label="贰 遵义转折"><span class="rail-tip">贰</span></button>
+      <button type="button" class="rail-dot" data-goto="3" data-station-dot="2" aria-label="叁 飞夺泸定"><span class="rail-tip">叁</span></button>
+      <button type="button" class="rail-dot" data-goto="4" data-station-dot="3" aria-label="肆 雪岭丹心"><span class="rail-tip">肆</span></button>
+      <button type="button" class="rail-dot" data-goto="5" data-station-dot="4" aria-label="伍 会宁会师"><span class="rail-tip">伍</span></button>
+      <button type="button" class="rail-dot" data-goto="6" aria-label="终 薪火明信片"><span class="rail-tip">终</span></button>
+    </nav>
+
+    <!-- 主竖屏滑屏画卷 -->
+    <main class="scroll-book" id="scrollBook">
+      <!-- Screen 0: 封面启卷 -->
+      <section class="page page-cover is-visible" data-page="0" style="--bg-top:#f1d9bd; --bg-bot:#f5dfc6;">
+        <picture class="art-backdrop">
+          <source srcset="assets/00_cover.webp" type="image/webp">
+          <img src="assets/00_cover.jpg" alt="九秩山河立体纸雕长卷封面" width="941" height="1672" fetchpriority="high" decoding="async">
+        </picture>
+        <div class="paper-vignette" aria-hidden="true"></div>
+        <div class="gold-border-frame" aria-hidden="true"></div>
+
+        <div class="cover-top">
+          <div class="cover-tag-row">
+            <span class="seal-stamp seal-sm" aria-hidden="true">九秩</span>
+            <span class="cover-years">1936 — 2026</span>
+          </div>
+          <h1 class="cover-title">九秩山河</h1>
+          <p class="cover-subtitle">纸 雕 长 征 卷</p>
+        </div>
+
+        <div class="cover-bottom">
+          <p class="cover-lead">
+            以纸为山河，以光为星火<br>
+            重走两万五千里精神坐标
+          </p>
+          <button type="button" class="btn-primary btn-start" id="startJourneyBtn">
+            <span class="btn-shine" aria-hidden="true"></span>
+            轻触启卷
+          </button>
+          <p class="cover-org">吉林建筑科技学院 · 第五届大学生网络文化节</p>
+        </div>
+      </section>
+
+      <!-- Screen 1: 壹 · 瑞金启程 -->
+      <section class="page page-station" data-page="1" data-station="0" style="--bg-top:#eecca4; --bg-bot:#f1d3aa;">
+        <picture class="art-backdrop">
+          <source srcset="assets/01_ruijin.webp" type="image/webp">
+          <img src="assets/01_ruijin.jpg" alt="1934年瑞金于都河纸雕画卷" width="941" height="1672" loading="lazy" decoding="async">
+        </picture>
+        <div class="paper-vignette" aria-hidden="true"></div>
+        <div class="gold-border-frame" aria-hidden="true"></div>
+
+        <div class="station-header">
+          <div class="station-meta">
+            <span class="chapter-num">壹</span>
+            <span class="chapter-loc">1934年10月 · 江西瑞金 / 于都河</span>
+          </div>
+          <h2 class="station-title">星火启程</h2>
+          <p class="station-verse">十月夜渡于都水，万千灯火照远行</p>
+        </div>
+
+        <button type="button" class="spark-beacon" style="--bx: 64%; --by: 57%;" data-open-station="0" aria-label="点亮第一站 瑞金启程星火">
+          <span class="beacon-ring" aria-hidden="true"></span>
+          <span class="beacon-core" aria-hidden="true"></span>
+          <span class="beacon-label">轻触点亮 · 于都渡口</span>
+        </button>
+
+        <div class="station-footer">
+          <div class="station-action-row">
+            <button type="button" class="btn-station" data-open-station="0">
+              <span class="btn-station-dot" aria-hidden="true"></span>
+              <span class="btn-station-text">解锁本站史话 · 集「启」章</span>
+            </button>
+          </div>
+          <button type="button" class="swipe-cue" data-goto="2" aria-label="前往下一站 遵义转折">
+            <span>上滑或轻点前往下一重山河</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Screen 2: 贰 · 遵义转折 -->
+      <section class="page page-station" data-page="2" data-station="1" style="--bg-top:#f6dfc6; --bg-bot:#f8e1c9;">
+        <picture class="art-backdrop">
+          <source srcset="assets/02_zunyi.webp" type="image/webp">
+          <img src="assets/02_zunyi.jpg" alt="1935年遵义会议会址纸雕画卷" width="941" height="1672" loading="lazy" decoding="async">
+        </picture>
+        <div class="paper-vignette" aria-hidden="true"></div>
+        <div class="gold-border-frame" aria-hidden="true"></div>
+
+        <div class="station-header">
+          <div class="station-meta">
+            <span class="chapter-num">贰</span>
+            <span class="chapter-loc">1935年1月 · 贵州遵义</span>
+          </div>
+          <h2 class="station-title">转折之光</h2>
+          <p class="station-verse">灰瓦红廊灯一盏，拨云见日启新程</p>
+        </div>
+
+        <button type="button" class="spark-beacon" style="--bx: 52%; --by: 54%;" data-open-station="1" aria-label="点亮第二站 遵义转折星火">
+          <span class="beacon-ring" aria-hidden="true"></span>
+          <span class="beacon-core" aria-hidden="true"></span>
+          <span class="beacon-label">轻触点亮 · 会址明灯</span>
+        </button>
+
+        <div class="station-footer">
+          <div class="station-action-row">
+            <button type="button" class="btn-station" data-open-station="1">
+              <span class="btn-station-dot" aria-hidden="true"></span>
+              <span class="btn-station-text">解锁本站史话 · 集「明」章</span>
+            </button>
+          </div>
+          <button type="button" class="swipe-cue" data-goto="3" aria-label="前往下一站 飞夺泸定">
+            <span>上滑或轻点前往下一重山河</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Screen 3: 叁 · 飞夺泸定 -->
+      <section class="page page-station" data-page="3" data-station="2" style="--bg-top:#f6ddc2; --bg-bot:#f9e0c5;">
+        <picture class="art-backdrop">
+          <source srcset="assets/03_luding.webp" type="image/webp">
+          <img src="assets/03_luding.jpg" alt="1935年飞夺泸定桥纸雕画卷" width="941" height="1672" loading="lazy" decoding="async">
+        </picture>
+        <div class="paper-vignette" aria-hidden="true"></div>
+        <div class="gold-border-frame" aria-hidden="true"></div>
+
+        <div class="station-header">
+          <div class="station-meta">
+            <span class="chapter-num">叁</span>
+            <span class="chapter-loc">1935年5月 · 四川泸定 / 大渡河</span>
+          </div>
+          <h2 class="station-title">铁索飞渡</h2>
+          <p class="station-verse">大渡桥横铁索寒，一昼驰奔二百四</p>
+        </div>
+
+        <button type="button" class="spark-beacon" style="--bx: 50%; --by: 46%;" data-open-station="2" aria-label="点亮第三站 飞夺泸定星火">
+          <span class="beacon-ring" aria-hidden="true"></span>
+          <span class="beacon-core" aria-hidden="true"></span>
+          <span class="beacon-label">轻触点亮 · 十三铁索</span>
+        </button>
+
+        <div class="station-footer">
+          <div class="station-action-row">
+            <button type="button" class="btn-station" data-open-station="2">
+              <span class="btn-station-dot" aria-hidden="true"></span>
+              <span class="btn-station-text">解锁本站史话 · 集「勇」章</span>
+            </button>
+          </div>
+          <button type="button" class="swipe-cue" data-goto="4" aria-label="前往下一站 雪岭丹心">
+            <span>上滑或轻点前往下一重山河</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Screen 4: 肆 · 雪岭丹心 -->
+      <section class="page page-station" data-page="4" data-station="3" style="--bg-top:#f9e1c8; --bg-bot:#fae4cb;">
+        <picture class="art-backdrop">
+          <source srcset="assets/04_snow_grass.webp" type="image/webp">
+          <img src="assets/04_snow_grass.jpg" alt="1935年翻越夹金山与过草地纸雕画卷" width="941" height="1672" loading="lazy" decoding="async">
+        </picture>
+        <div class="paper-vignette" aria-hidden="true"></div>
+        <div class="gold-border-frame" aria-hidden="true"></div>
+
+        <div class="station-header">
+          <div class="station-meta">
+            <span class="chapter-num">肆</span>
+            <span class="chapter-loc">1935年6月—8月 · 夹金山 / 松潘草地</span>
+          </div>
+          <h2 class="station-title">雪岭丹心</h2>
+          <p class="station-verse">更喜岷山千里雪，丹心一道破寒霜</p>
+        </div>
+
+        <button type="button" class="spark-beacon" style="--bx: 64%; --by: 43%;" data-open-station="3" aria-label="点亮第四站 雪岭丹心星火">
+          <span class="beacon-ring" aria-hidden="true"></span>
+          <span class="beacon-core" aria-hidden="true"></span>
+          <span class="beacon-label">轻触点亮 · 冰峰红迹</span>
+        </button>
+
+        <div class="station-footer">
+          <div class="station-action-row">
+            <button type="button" class="btn-station" data-open-station="3">
+              <span class="btn-station-dot" aria-hidden="true"></span>
+              <span class="btn-station-text">解锁本站史话 · 集「坚」章</span>
+            </button>
+          </div>
+          <button type="button" class="swipe-cue" data-goto="5" aria-label="前往下一站 会宁会师">
+            <span>上滑或轻点前往下一重山河</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Screen 5: 伍 · 会宁会师 -->
+      <section class="page page-station" data-page="5" data-station="4" style="--bg-top:#f8dec4; --bg-bot:#fbe3c9;">
+        <picture class="art-backdrop">
+          <source srcset="assets/05_huining.webp" type="image/webp">
+          <img src="assets/05_huining.jpg" alt="1936年甘肃会宁三军会师楼纸雕画卷" width="941" height="1672" loading="lazy" decoding="async">
+        </picture>
+        <div class="paper-vignette" aria-hidden="true"></div>
+        <div class="gold-border-frame" aria-hidden="true"></div>
+
+        <div class="station-header">
+          <div class="station-meta">
+            <span class="chapter-num">伍</span>
+            <span class="chapter-loc">1936年10月 · 甘肃会宁</span>
+          </div>
+          <h2 class="station-title">三军会师</h2>
+          <p class="station-verse">城楼霞满山河阔，三军尽开凯旋颜</p>
+        </div>
+
+        <button type="button" class="spark-beacon" style="--bx: 50%; --by: 54%;" data-open-station="4" aria-label="点亮第五站 会宁会师星火">
+          <span class="beacon-ring" aria-hidden="true"></span>
+          <span class="beacon-core" aria-hidden="true"></span>
+          <span class="beacon-label">轻触点亮 · 会师城楼</span>
+        </button>
+
+        <div class="station-footer">
+          <div class="station-action-row">
+            <button type="button" class="btn-station" data-open-station="4">
+              <span class="btn-station-dot" aria-hidden="true"></span>
+              <span class="btn-station-text">解锁本站史话 · 集「汇」章</span>
+            </button>
+          </div>
+          <button type="button" class="swipe-cue" data-goto="6" aria-label="前往终章 生成纪念明信片">
+            <span>前往终章 · 定制九秩接力明信片</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Screen 6: 终屏 · 薪火接力与纪念明信片定制 -->
+      <section class="page page-finale" data-page="6">
+        <div class="gold-border-frame" aria-hidden="true"></div>
+        <div class="finale-scroll-inner">
+          <div class="finale-head">
+            <p class="finale-kicker">九秩薪火 · 青春接力</p>
+            <h2 class="finale-title">定制你的纸雕纪念明信片</h2>
+            <p class="finale-relay-line">
+              你是第 <strong id="relayNumberDisplay">09026</strong> 位跨越九十年的建科接力青年
+            </p>
+          </div>
+
+          <!-- 五站星火集章墙 -->
+          <div class="seal-tray" aria-label="五站星火印章收集状态">
+            <div class="seal-tray-head">
+              <span>五重山河印记</span>
+              <span id="sealSummaryText">已点亮 0 / 5 枚</span>
+            </div>
+            <div class="seal-grid" id="sealGrid">
+              <button type="button" class="seal-slot" data-jump-station="0">
+                <span class="seal-box">启</span>
+                <span class="seal-name">瑞金</span>
+              </button>
+              <button type="button" class="seal-slot" data-jump-station="1">
+                <span class="seal-box">明</span>
+                <span class="seal-name">遵义</span>
+              </button>
+              <button type="button" class="seal-slot" data-jump-station="2">
+                <span class="seal-box">勇</span>
+                <span class="seal-name">泸定</span>
+              </button>
+              <button type="button" class="seal-slot" data-jump-station="3">
+                <span class="seal-box">坚</span>
+                <span class="seal-name">雪岭</span>
+              </button>
+              <button type="button" class="seal-slot" data-jump-station="4">
+                <span class="seal-box">汇</span>
+                <span class="seal-name">会宁</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 定制表单卡片 -->
+          <form class="postcard-form" id="postcardForm">
+            <div class="form-group">
+              <label class="form-label">选择明信片主画卷</label>
+              <div class="scene-picker" id="scenePicker" role="radiogroup" aria-label="选择明信片背景画卷">
+                <button type="button" class="scene-thumb is-selected" data-scene="5" aria-checked="true" role="radio">
+                  <img src="assets/05_huining.jpg" alt="会宁会师" loading="lazy">
+                  <span>会宁</span>
+                </button>
+                <button type="button" class="scene-thumb" data-scene="0" aria-checked="false" role="radio">
+                  <img src="assets/00_cover.jpg" alt="九秩山河" loading="lazy">
+                  <span>山河</span>
+                </button>
+                <button type="button" class="scene-thumb" data-scene="1" aria-checked="false" role="radio">
+                  <img src="assets/01_ruijin.jpg" alt="瑞金启程" loading="lazy">
+                  <span>瑞金</span>
+                </button>
+                <button type="button" class="scene-thumb" data-scene="2" aria-checked="false" role="radio">
+                  <img src="assets/02_zunyi.jpg" alt="遵义转折" loading="lazy">
+                  <span>遵义</span>
+                </button>
+                <button type="button" class="scene-thumb" data-scene="3" aria-checked="false" role="radio">
+                  <img src="assets/03_luding.jpg" alt="飞夺泸定" loading="lazy">
+                  <span>泸定</span>
+                </button>
+                <button type="button" class="scene-thumb" data-scene="4" aria-checked="false" role="radio">
+                  <img src="assets/04_snow_grass.jpg" alt="雪岭丹心" loading="lazy">
+                  <span>雪岭</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="relayNameInput">接力署名</label>
+              <input type="text" id="relayNameInput" class="text-input" maxlength="12" placeholder="输入姓名或昵称（默认：建科青年）" autocomplete="name">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">选择青春接力寄语</label>
+              <div class="quote-chips" id="quoteChips">
+                <button type="button" class="quote-chip is-selected" data-quote="走好新时代的长征路，青春与山河同行。">走好新时代的长征路，青春与山河同行。</button>
+                <button type="button" class="quote-chip" data-quote="九秩星火不灭，吾辈筑梦向前。">九秩星火不灭，吾辈筑梦向前。</button>
+                <button type="button" class="quote-chip" data-quote="以清朗之声传正气，以青春之笔绘山河。">以清朗之声传正气，以青春之笔绘山河。</button>
+                <button type="button" class="quote-chip" data-quote="跨越九十载风云，赤子丹心始终滚烫。">跨越九十载风云，赤子丹心始终滚烫。</button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary btn-generate" id="generatePostcardBtn">
+              <span class="btn-shine" aria-hidden="true"></span>
+              生成高清纪念明信片
+            </button>
+          </form>
+
+          <footer class="finale-credit">
+            <p>争做校园好网民 · 汇聚网络正能量</p>
+            <p>吉林建筑科技学院第五届大学生网络文化节</p>
+          </footer>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 原生模态对话框 1：站点史话 + 轻问答集章 -->
+  <dialog id="stationDialog" class="paper-dialog" closedby="any" aria-labelledby="dialogTitle">
+    <div class="dialog-sheet">
+      <div class="dialog-top-bar">
+        <span class="dialog-era" id="dialogEra">1934年10月</span>
+        <form method="dialog">
+          <button type="submit" class="dialog-close-btn" aria-label="关闭史话卡片">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <div class="dialog-heading-row">
+        <div>
+          <h1 id="dialogTitle" class="dialog-title">星火启程</h1>
+          <p class="dialog-place" id="dialogPlace">江西瑞金 · 于都河</p>
+        </div>
+        <div class="dialog-seal-badge" id="dialogSealBadge" aria-live="polite">
+          <span id="dialogSealChar">启</span>
+        </div>
+      </div>
+
+      <div class="dialog-divider" aria-hidden="true"></div>
+
+      <p class="dialog-story" id="dialogStory"></p>
+
+      <div class="dialog-quote-box">
+        <p id="dialogSpirit"></p>
+      </div>
+
+      <section class="quiz-box" aria-labelledby="quizHeading">
+        <p class="quiz-kicker" id="quizHeading">星火问答 · 答对即刻盖下本站印章</p>
+        <p class="quiz-question" id="quizQuestion"></p>
+        <div class="quiz-options" id="quizOptions"></div>
+        <p class="quiz-feedback" id="quizFeedback" aria-live="polite"></p>
+      </section>
+
+      <div class="dialog-footer-actions">
+        <form method="dialog">
+          <button type="submit" class="btn-secondary">返回画卷</button>
+        </form>
+        <button type="button" class="btn-primary btn-next-station" id="dialogNextBtn">前往下一重山河</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 原生模态对话框 2：高清明信片预览与保存 -->
+  <dialog id="postcardDialog" class="paper-dialog postcard-modal" closedby="any" aria-labelledby="postcardDialogTitle">
+    <div class="dialog-sheet postcard-sheet">
+      <div class="dialog-top-bar">
+        <h1 id="postcardDialogTitle" class="postcard-modal-title">九秩山河纪念明信片</h1>
+        <form method="dialog">
+          <button type="submit" class="dialog-close-btn" aria-label="关闭明信片预览">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <div class="postcard-preview-wrap">
+        <img id="postcardPreviewImg" alt="生成的九秩山河纸雕纪念明信片">
+      </div>
+      <p class="postcard-save-tip">手机端可长按上方明信片直接保存至相册，电脑端可点击下方按钮下载原图</p>
+
+      <div class="dialog-footer-actions">
+        <form method="dialog">
+          <button type="submit" class="btn-secondary">重新定制</button>
+        </form>
+        <a id="downloadPostcardLink" class="btn-primary btn-download" download="九秩山河_纸雕长征纪念明信片.png" href="#">
+          保存高清原图
+        </a>
+      </div>
+    </div>
+  </dialog>
+
+  <canvas id="postcardCanvas" width="1080" height="1920" hidden></canvas>
+
+  <script src="app.js"></script>
+</body>
+</html>
