@@ -281,6 +281,7 @@
   const desktopNavBtns = Array.from(document.querySelectorAll('.dq-btn'));
   const hudChapterText = document.getElementById('hudChapterText');
   const hudSparkCount = document.getElementById('hudSparkCount');
+  const hudResetBtn = document.getElementById('hudResetBtn');
   const desktopProgressText = document.getElementById('desktopProgressText');
   const bgmToggleBtn = document.getElementById('bgmToggleBtn');
   const startJourneyBtn = document.getElementById('startJourneyBtn');
@@ -346,6 +347,7 @@
     });
 
     hudChapterText.textContent = PAGE_LABELS[currentPage] || PAGE_LABELS[0];
+    if (hudResetBtn) hudResetBtn.hidden = state.lit.filter(Boolean).length === 0 && currentPage === 0;
     railDots.forEach((dot, i) => dot.classList.toggle('is-active', i === currentPage));
     desktopNavBtns.forEach((btn, i) => btn.classList.toggle('is-active', i === currentPage));
 
@@ -483,9 +485,18 @@
   /* ========================================================================
      7. 星火集章状态同步 & 满5星「薪火传承」点亮庆典
      ======================================================================== */
+  const DEFAULT_BEACON_LABELS = [
+    '轻触展卷 · 于都渡口',
+    '轻触展卷 · 会址明灯',
+    '轻触展卷 · 十三铁索',
+    '轻触展卷 · 冰峰红迹',
+    '轻触展卷 · 会师城楼'
+  ];
+
   function updateSparkUI(newlyLitIdx = -1) {
     const count = state.lit.filter(Boolean).length;
     hudSparkCount.textContent = `${count}/5`;
+    if (hudResetBtn) hudResetBtn.hidden = count === 0 && currentPage === 0;
     if (desktopProgressText) desktopProgressText.textContent = `${count} / 5 枚已盖印`;
     sealSummaryText.textContent = `已盖印 ${count} / 5 枚`;
 
@@ -501,13 +512,16 @@
             ? `已盖「${STATIONS[idx].seal}」印 · 重温卷轴史话`
             : `展开卷轴史话 · 集「${STATIONS[idx].seal}」印`;
         }
-        if (beaconLabel && isLit) {
-          beaconLabel.textContent = STATIONS[idx].beaconLitLabel;
+        if (beaconLabel) {
+          beaconLabel.textContent = isLit ? STATIONS[idx].beaconLitLabel : DEFAULT_BEACON_LABELS[idx];
         }
-        if (topSeal && idx === newlyLitIdx) {
-          topSeal.classList.remove('just-stamped');
-          void topSeal.offsetWidth;
-          topSeal.classList.add('just-stamped');
+        if (topSeal) {
+          if (!isLit) topSeal.classList.remove('just-stamped');
+          else if (idx === newlyLitIdx) {
+            topSeal.classList.remove('just-stamped');
+            void topSeal.offsetWidth;
+            topSeal.classList.add('just-stamped');
+          }
         }
       }
 
@@ -515,7 +529,8 @@
       if (railDot) {
         railDot.style.setProperty('--star-i', String(idx));
         railDot.classList.toggle('is-lit', isLit);
-        if (idx === newlyLitIdx) {
+        if (!isLit) railDot.classList.remove('just-lit');
+        else if (idx === newlyLitIdx) {
           railDot.classList.remove('just-lit');
           void railDot.offsetWidth;
           railDot.classList.add('just-lit');
@@ -528,12 +543,50 @@
     // P1 全部 5 星点亮后：依次闪烁并显示「薪火传承」标签
     const allLit = count === 5;
     railCompleteTag.hidden = !allLit;
+    if (!allLit) sideRail.classList.remove('all-lit-celebrate');
     if (allLit && newlyLitIdx !== -1) {
       sideRail.classList.remove('all-lit-celebrate');
       void sideRail.offsetWidth;
       sideRail.classList.add('all-lit-celebrate');
     }
   }
+
+  // 一键归零恢复：清空五站集章与表单状态，回到序卷封面重新体验
+  function resetAllExperience() {
+    state.lit = [false, false, false, false, false];
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {
+      /* ignore */
+    }
+    if (stationDialog.open) stationDialog.close();
+    if (easterDialog.open) easterDialog.close();
+    if (postcardDialog.open) postcardDialog.close();
+
+    // 恢复默认场景与寄语
+    selectedSceneId = 5;
+    selectedQuote = '走好新时代的长征路，青春与山河同行。';
+    relayNameInput.value = '';
+    sceneThumbs.forEach((b) => {
+      const isDef = Number(b.dataset.scene) === 5;
+      b.classList.toggle('is-selected', isDef);
+      b.setAttribute('aria-checked', String(isDef));
+    });
+    quoteChips.forEach((c, idx) => c.classList.toggle('is-selected', idx === 0));
+
+    const finaleInner = document.querySelector('.finale-scroll-inner');
+    if (finaleInner) finaleInner.scrollTop = 0;
+
+    isTransitioning = false;
+    goToPage(0, { silent: true });
+    updateSparkUI(-1);
+    sfx.pageTurn();
+    showToast('已一键归零，欢迎重归序卷再次赏游！');
+  }
+
+  document.querySelectorAll('[data-reset-all]').forEach((btn) => {
+    btn.addEventListener('click', resetAllExperience);
+  });
 
   /* ========================================================================
      8. P0/P1 宣纸卷轴史话卡片 + 雕版轻问答
