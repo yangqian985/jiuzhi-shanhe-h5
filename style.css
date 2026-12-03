@@ -576,23 +576,28 @@ button {
 .scene-still {
   position: absolute;
   inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center center;
   display: block;
   opacity: 0;
-  transition: opacity 0.42s ease;
+  transform: scale(1.045);
+  transition: opacity 0.46s ease, transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
 .scene-still.is-shown {
+  z-index: 2;
   opacity: 1;
+  transform: scale(1);
 }
 
 #transitionCanvas {
   position: absolute;
   inset: 0;
+  z-index: 4;
   width: 100%;
   height: 100%;
   display: block;

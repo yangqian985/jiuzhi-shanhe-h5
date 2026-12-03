@@ -374,60 +374,69 @@
   }
 
   /* ========================================================================
-     5. 仅 5 张 GPU 预解码雪碧图 + 6 张高清原图预加载（总请求减少 48 倍！）
+     5. 手机友好轻量化雪碧图（1728×2048，严格串行优先加载 t1->t5，零爆显存）
      ======================================================================== */
   const SPRITE_COLS = 6;
-  const SPRITE_ROWS = 5;
-  const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS; // 30 帧
-  const CELL_W = 360;
-  const CELL_H = 640;
+  const SPRITE_ROWS = 4;
+  const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS; // 24 帧 (25fps 电影感)
+  const CELL_W = 288;
+  const CELL_H = 512;
 
-  // spriteCache[0..4] 对应 0->1, 1->2, 2->3, 3->4, 4->5 五段 3D 穿梭雪碧图
   const spriteCache = new Array(5).fill(null);
-  const spriteLoading = new Array(5).fill(false);
-  const stillPreloaded = new Array(6).fill(false);
+  const spritePromises = new Array(5).fill(null);
+  let seqQueueRunning = false;
 
-  function preloadStill(sceneIdx) {
-    if (sceneIdx < 0 || sceneIdx > 5 || stillPreloaded[sceneIdx]) return;
-    stillPreloaded[sceneIdx] = true;
-    const im = new Image();
-    im.decoding = 'async';
-    im.src = SCENES[sceneIdx].webp;
-  }
+  function loadSprite(segIdx) {
+    if (segIdx < 0 || segIdx > 4) return Promise.resolve(null);
+    if (spriteCache[segIdx]) return Promise.resolve(spriteCache[segIdx]);
+    if (spritePromises[segIdx]) return spritePromises[segIdx];
 
-  function preloadSprite(segIdx) {
-    if (segIdx < 0 || segIdx > 4 || spriteCache[segIdx] || spriteLoading[segIdx]) return;
-    spriteLoading[segIdx] = true;
-    const im = new Image();
-    im.decoding = 'async';
-    im.onload = () => {
-      const done = (drawable) => {
-        spriteCache[segIdx] = drawable;
-        spriteLoading[segIdx] = false;
+    const p = new Promise((resolve) => {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => {
+        const finish = () => {
+          spriteCache[segIdx] = im;
+          resolve(im);
+        };
+        if (typeof im.decode === 'function') {
+          im.decode().then(finish).catch(finish);
+        } else {
+          finish();
+        }
       };
-      if (typeof createImageBitmap === 'function') {
-        createImageBitmap(im).then(done).catch(() => done(im));
-      } else if (typeof im.decode === 'function') {
-        im.decode().then(() => done(im)).catch(() => done(im));
-      } else {
-        done(im);
-      }
-    };
-    im.onerror = () => {
-      spriteLoading[segIdx] = false;
-    };
-    im.src = `assets/transitions/t${segIdx + 1}.webp`;
+      im.onerror = () => {
+        spritePromises[segIdx] = null;
+        resolve(null);
+      };
+      im.src = `assets/transitions/t${segIdx + 1}.webp?v=5`;
+    });
+
+    spritePromises[segIdx] = p;
+    return p;
   }
 
-  // 启动即刻按顺序预热下一段与后续高清静止图和雪碧图（仅 5 张图，极速就绪）
-  function warmAhead(chapter) {
-    preloadStill(chapter);
-    preloadStill(chapter + 1);
-    preloadSprite(chapter);
-    preloadSprite(chapter + 1);
-    // 后台顺次补齐其余过渡雪碧图
-    for (let i = 0; i < 5; i++) preloadSprite(i);
-    for (let i = 0; i < 6; i++) preloadStill(i);
+  // 严格按序一张一张加载（先独占带宽秒下 t1，再依次 t2..t5），避免手机并发抢带宽导致第一下点击没动画
+  async function warmAhead(chapter) {
+    if (seqQueueRunning) return;
+    seqQueueRunning = true;
+    const order = [];
+    for (let i = Math.max(0, chapter); i < 5; i++) order.push(i);
+    for (let i = 0; i < Math.min(chapter, 5); i++) order.push(i);
+    for (const seg of order) {
+      if (!spriteCache[seg]) {
+        await loadSprite(seg);
+      }
+    }
+    seqQueueRunning = false;
+  }
+
+  function waitForSprite(segIdx, timeoutMs = 850) {
+    if (spriteCache[segIdx]) return Promise.resolve(spriteCache[segIdx]);
+    return Promise.race([
+      loadSprite(segIdx),
+      new Promise((resolve) => setTimeout(() => resolve(spriteCache[segIdx] || null), timeoutMs))
+    ]);
   }
 
   /* ========================================================================
@@ -519,11 +528,14 @@
     setTimeout(() => dot.remove(), 520);
   }
 
-  function goToChapter(targetCh, { silent = false, instant = false } = {}) {
+  let transitionToken = 0;
+
+  async function goToChapter(targetCh, { silent = false, instant = false } = {}) {
     const nextCh = Math.max(0, Math.min(6, targetCh));
     if (nextCh === currentChapter && !isFlying) return;
 
-    // 如果正在穿梭中，允许立刻打断直达新目标
+    const myToken = ++transitionToken;
+
     if (activeAnimId !== null) {
       cancelAnimationFrame(activeAnimId);
       activeAnimId = null;
@@ -533,44 +545,47 @@
     const diff = nextCh - fromCh;
     const isAdjacentSceneFlight =
       !instant &&
-      !prefersReducedMotion &&
       Math.abs(diff) === 1 &&
       fromCh <= 5 &&
       nextCh <= 5;
 
     const segIdx = diff > 0 ? fromCh : nextCh; // 0..4
-    const sheet = isAdjacentSceneFlight ? spriteCache[segIdx] : null;
-
     if (!silent) sfx.pageTurn();
 
-    // 情况 A：相邻纸雕站且对应 GPU 雪碧图已就绪 -> 1 秒 30fps 丝滑 3D 穿梭电影转场！
+    let sheet = null;
+    if (isAdjacentSceneFlight) {
+      // 如果对应雪碧图已在加载中，最多等待 850ms 确保手机端也一定能播真 3D 穿梭动画
+      sheet = await waitForSprite(segIdx, 850);
+      if (myToken !== transitionToken) return;
+    }
+
+    // 情况 A：相邻纸雕站且雪碧图就绪 -> ~950ms 丝滑 3D 穿梭电影转场！
     if (isAdjacentSceneFlight && sheet) {
+      resizeTransitionCanvas();
       isFlying = true;
       h5Stage.classList.add('is-flying');
-      setVisibleOverlay(-1); // 飞行期间清空所有浮层，全屏呈现纯粹 3D 穿梭！
+      setVisibleOverlay(-1);
 
-      // 显示诗意微字幕
       if (flightCaption) {
         flightCaption.textContent = (diff > 0 ? FLIGHT_CAPTIONS_FWD : FLIGHT_CAPTIONS_BWD)[segIdx];
         flightCaption.classList.add('is-visible');
       }
 
-      // 后台提前把落点高清静止图切好（藏在 canvas 下面，落地瞬间无缝揭开零闪烁）
-      swapStillImage(nextCh, false);
+      swapStillImage(nextCh);
       transitionCanvas.classList.add('is-playing');
       drawSpriteCell(sheet, diff > 0 ? 0 : SPRITE_FRAMES - 1);
 
       const startPct = (fromCh / 6) * 100;
       const endPct = (nextCh / 6) * 100;
-      const duration = 980; // 干脆流畅的 ~1 秒 30fps 电影过场
+      const duration = 960;
       const startTime = performance.now();
       let lastCell = -1;
 
       updateChrome(nextCh, startPct);
 
       const tick = (now) => {
+        if (myToken !== transitionToken) return;
         const rawT = Math.min(1, (now - startTime) / duration);
-        // 平滑轻缓入缓出，起飞与着陆零顿挫
         const ease = rawT < 0.5
           ? 2 * rawT * rawT
           : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
@@ -615,7 +630,7 @@
       return;
     }
 
-    // 情况 B：跨站直达 / 进出终章 / 极慢网兜底 -> 零等待高清丝滑淡入切场
+    // 情况 B：跨站直达 / 进出终章 / 极慢网兜底 -> 景深柔滑缩放淡入切场（绝不生硬硬切）
     isFlying = false;
     h5Stage.classList.remove('is-flying');
     transitionCanvas.classList.remove('is-playing');
@@ -623,9 +638,9 @@
 
     currentChapter = nextCh;
     if (nextCh <= 5) {
-      swapStillImage(nextCh, !instant && !prefersReducedMotion);
+      swapStillImage(nextCh);
     } else {
-      swapStillImage(5, false);
+      swapStillImage(5);
     }
     setVisibleOverlay(nextCh);
     updateChrome(nextCh);
