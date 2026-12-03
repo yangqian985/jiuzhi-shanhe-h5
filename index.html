@@ -14,6 +14,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://yangqian985.github.io/jiuzhi-shanhe-h5/">
+  <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -233,7 +234,7 @@
               </button>
             </div>
 
-            <button type="button" class="spark-beacon parallax-front" style="--bx: 63%; --by: 56%;" data-open-station="0" aria-label="点击展开星火启程卷轴史话">
+            <button type="button" class="spark-beacon parallax-front" style="--bx: 54%; --by: 56%;" data-open-station="0" aria-label="点击展开星火启程卷轴史话">
               <span class="beacon-ring" aria-hidden="true"></span>
               <span class="beacon-core" aria-hidden="true"></span>
               <span class="beacon-label">轻触展卷 · 于都渡口</span>
@@ -543,6 +544,9 @@
               </footer>
             </div>
           </section>
+
+          <!-- 镜头飞行中的诗意微字幕胶囊（正向/回溯自动切换） -->
+          <div class="flight-caption" id="flightCaption" aria-hidden="true"></div>
 
           <!-- 底部固定极简漫游进度条（同步复刻抖音沉浸探索底部进度美学） -->
           <div class="journey-bar" id="journeyBar" aria-label="画卷漫游进度">

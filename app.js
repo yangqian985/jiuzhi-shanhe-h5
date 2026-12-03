@@ -158,6 +158,21 @@
     '终章 · 薪火传卷'
   ];
 
+  const FLIGHT_CAPTIONS_FWD = [
+    '星火者，可以燎原',
+    '山重水复，拨云见日',
+    '铁索横江，飞夺天堑',
+    '更喜岷山千里雪',
+    '三军过后尽开颜'
+  ];
+  const FLIGHT_CAPTIONS_BWD = [
+    '回溯 · 薪火初燃',
+    '回溯 · 转折之光',
+    '回溯 · 铁索飞渡',
+    '回溯 · 雪岭丹心',
+    '回溯 · 三军会师'
+  ];
+
   /* ========================================================================
      2. 状态与持久化
      ======================================================================== */
@@ -271,8 +286,10 @@
       playBgmCycle();
       bgmTimer = setInterval(playBgmCycle, 8200);
     }
-    bgmToggleBtn.classList.toggle('is-playing', bgmPlaying);
-    bgmToggleBtn.setAttribute('aria-label', bgmPlaying ? '静音古琴雅韵背景音' : '开启古琴雅韵背景音');
+    if (bgmToggleBtn) {
+      bgmToggleBtn.classList.toggle('is-playing', bgmPlaying);
+      bgmToggleBtn.setAttribute('aria-label', bgmPlaying ? '静音古琴雅韵背景音' : '开启古琴雅韵背景音');
+    }
   }
 
   /* ========================================================================
@@ -282,12 +299,14 @@
   const h5Stage = document.getElementById('h5Stage');
   const journeyScroller = document.getElementById('journeyScroller');
   const journeyCanvas = document.getElementById('journeyCanvas');
-  const journeyCtx = journeyCanvas.getContext('2d', { alpha: false });
+  const journeyCtx = journeyCanvas.getContext('2d', { alpha: false, desynchronized: true }) ||
+    journeyCanvas.getContext('2d', { alpha: false });
   const canvasParallaxWrap = document.getElementById('canvasParallaxWrap');
   const sparkDustLayer = document.getElementById('sparkDustLayer');
   const overlays = Array.from(document.querySelectorAll('.scene-overlay'));
   const finaleOverlay = document.getElementById('finaleOverlay');
   const finaleScrollInner = document.getElementById('finaleScrollInner');
+  const flightCaption = document.getElementById('flightCaption');
 
   const journeyBar = document.getElementById('journeyBar');
   const journeyBarTitle = document.getElementById('journeyBarTitle');
@@ -350,110 +369,133 @@
   }
 
   /* ========================================================================
-     5. 241 帧立体纸雕序列帧 3 级渐进加载器（首屏瞬开 + 滚到哪优先加载哪）
+     5. 60fps 预解码 GPU ImageBitmap 交叉预加载器（零主线程解码卡顿）
      ======================================================================== */
   const TOTAL_FRAMES = 241; // f000.webp .. f240.webp
-  const STEPS_PER_CLIP = 48;
   const frameCache = new Array(TOTAL_FRAMES).fill(null);
   const frameState = new Uint8Array(TOTAL_FRAMES); // 0=idle, 1=loading, 2=ready, 3=error
   let loadedFrameCount = 0;
   let activeRequests = 0;
-  const MAX_CONCURRENCY = 6;
+  const MAX_CONCURRENCY = 10;
   let lastDrawnFrame = -1;
   let targetProgress = 0;
   let displayProgress = 0;
   let currentFrameFloat = 0;
+  let priorityTargetFrame = 0;
   let rafId = null;
   let autoGlideAnim = null;
+  let isSyncingScroll = false;
+  let preloadScheduled = false;
+
+  // 预计算交叉加载顺序：6关键帧 -> 每4帧(全路径速览) -> 每2帧(30fps丝滑) -> 奇数帧(满帧)
+  const INTERLEAVED_ORDER = (() => {
+    const added = new Uint8Array(TOTAL_FRAMES);
+    const list = [];
+    const push = (i) => {
+      if (i >= 0 && i < TOTAL_FRAMES && !added[i]) {
+        added[i] = 1;
+        list.push(i);
+      }
+    };
+    [0, 48, 96, 144, 192, 240].forEach(push);
+    for (let i = 0; i < TOTAL_FRAMES; i += 4) push(i);
+    for (let i = 2; i < TOTAL_FRAMES; i += 4) push(i);
+    for (let i = 1; i < TOTAL_FRAMES; i += 2) push(i);
+    return list;
+  })();
+  let interleavedCursor = 0;
 
   function frameUrl(idx) {
     return `assets/frames/f${String(idx).padStart(3, '0')}.webp`;
   }
 
-  function requestFrame(idx, onReady) {
-    if (idx < 0 || idx >= TOTAL_FRAMES) return;
-    if (frameState[idx] === 2) {
-      if (onReady) onReady();
-      return;
-    }
-    if (frameState[idx] === 1) return;
+  function requestFrame(idx) {
+    if (idx < 0 || idx >= TOTAL_FRAMES || frameState[idx] !== 0) return;
     frameState[idx] = 1;
     activeRequests++;
 
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      frameCache[idx] = img;
-      frameState[idx] = 2;
-      loadedFrameCount++;
-      activeRequests--;
-      if (onReady) onReady();
-      if (Math.abs(idx - currentFrameFloat) < 1.5) {
-        drawFrameToCanvas(Math.round(currentFrameFloat), true);
+      const store = (drawable) => {
+        frameCache[idx] = drawable;
+        frameState[idx] = 2;
+        loadedFrameCount++;
+        activeRequests--;
+        if (Math.abs(idx - currentFrameFloat) <= 2) {
+          drawFrameToCanvas(Math.round(currentFrameFloat), true);
+        }
+        schedulePreloadPump();
+      };
+      // 优先在后台线程转为 GPU ImageBitmap，彻底消灭 drawImage 主线程解码卡顿
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(img).then(store).catch(() => store(img));
+      } else if (typeof img.decode === 'function') {
+        img.decode().then(() => store(img)).catch(() => store(img));
+      } else {
+        store(img);
       }
-      pumpPreloader();
     };
     img.onerror = () => {
       frameState[idx] = 3;
       activeRequests--;
-      pumpPreloader();
+      schedulePreloadPump();
     };
     img.src = frameUrl(idx);
   }
 
   function pumpPreloader() {
-    if (loadedFrameCount >= TOTAL_FRAMES) return;
-    const center = Math.round(currentFrameFloat);
+    preloadScheduled = false;
+    if (loadedFrameCount >= TOTAL_FRAMES || activeRequests >= MAX_CONCURRENCY) return;
+
+    const focus = Math.round(priorityTargetFrame);
     while (activeRequests < MAX_CONCURRENCY) {
       let pick = -1;
-      // 1. 优先保证 6 张定格关键帧就绪
-      const keys = [0, 48, 96, 144, 192, 240];
-      for (let i = 0; i < keys.length; i++) {
-        if (frameState[keys[i]] === 0) {
-          pick = keys[i];
-          break;
-        }
-      }
-      // 2. 优先加载当前镜头周围 ±30 帧（向前优先）
-      if (pick === -1) {
-        for (let d = 0; d <= 36; d++) {
-          const fwd = center + d;
+
+      // 1. 优先拉取当前镜头/目标跳转点附近 ±20 帧（偶数帧先行，更快铺满路径）
+      for (let step = 2; step >= 1 && pick === -1; step--) {
+        for (let d = 0; d <= 20; d += step) {
+          const fwd = focus + d;
           if (fwd < TOTAL_FRAMES && frameState[fwd] === 0) {
             pick = fwd;
             break;
           }
-          const bwd = center - d;
+          const bwd = focus - d;
           if (bwd >= 0 && frameState[bwd] === 0) {
             pick = bwd;
             break;
           }
         }
       }
-      // 3. 后台静默补齐剩余所有帧
+
+      // 2. 否则沿全局交叉序列拉取，确保任意长距离跳转都有高密度帧可用
       if (pick === -1) {
-        for (let i = 0; i < TOTAL_FRAMES; i++) {
-          if (frameState[i] === 0) {
-            pick = i;
+        while (interleavedCursor < INTERLEAVED_ORDER.length) {
+          const cand = INTERLEAVED_ORDER[interleavedCursor++];
+          if (frameState[cand] === 0) {
+            pick = cand;
             break;
           }
         }
       }
+
       if (pick === -1) break;
       requestFrame(pick);
     }
   }
 
-  // 初始化后在底部启动预加载
+  function schedulePreloadPump() {
+    if (preloadScheduled || loadedFrameCount >= TOTAL_FRAMES || activeRequests >= MAX_CONCURRENCY) return;
+    preloadScheduled = true;
+    requestAnimationFrame(pumpPreloader);
+  }
 
   /* ========================================================================
-     6. 60fps Canvas 渲染 + 滚动进度映射（带景点驻留缓停窗）
+     6. 60fps Canvas 单环渲染引擎（无双 lerp 打架 + DOM 脏检查缓存）
      ======================================================================== */
-  // 进度 p ∈ [0, 6] 的 7 个停靠目标点（点击按钮或键盘直达的精准落点）
   const STOP_TARGETS = [0.0, 1.15, 2.15, 3.15, 4.15, 5.18, 6.0];
 
-  // 每段镜头飞行与景点驻留区间（p ∈ [0, 6] -> 帧号 f ∈ [0, 240]）
   const SEGMENTS = [
-    // [flightStartP, flightEndP, startFrame, endFrame]
     [0.16, 0.96, 0, 48],     // 封面 -> 瑞金
     [1.34, 1.96, 48, 96],    // 瑞金 -> 遵义
     [2.34, 2.96, 96, 144],   // 遵义 -> 泸定
@@ -461,14 +503,13 @@
     [4.34, 4.96, 192, 240]   // 雪山 -> 会宁
   ];
 
-  // 各浮层可见窗口 [fadeInStart, fullStart, fullEnd, fadeOutEnd]
   const OVERLAY_WINDOWS = [
-    [-1, 0.0, 0.14, 0.34],    // 0: 封面
-    [0.82, 0.96, 1.32, 1.48], // 1: 瑞金
-    [1.82, 1.96, 2.32, 2.48], // 2: 遵义
-    [2.82, 2.96, 3.32, 3.48], // 3: 泸定
-    [3.82, 3.96, 4.32, 4.48], // 4: 雪山
-    [4.82, 4.96, 5.38, 5.56]  // 5: 会宁
+    [-1, 0.0, 0.14, 0.34],
+    [0.82, 0.96, 1.32, 1.48],
+    [1.82, 1.96, 2.32, 2.48],
+    [2.82, 2.96, 3.32, 3.48],
+    [3.82, 3.96, 4.32, 4.48],
+    [4.82, 4.96, 5.38, 5.56]
   ];
 
   function smoothstep(t) {
@@ -483,8 +524,7 @@
       if (p < sP) return sF;
       if (p <= eP) {
         const t = (p - sP) / (eP - sP);
-        // 轻微缓入缓出，让起飞与停稳更像电影轨道镜头
-        const eased = t * 0.62 + smoothstep(t) * 0.38;
+        const eased = t * 0.68 + smoothstep(t) * 0.32;
         return sF + eased * (eF - sF);
       }
     }
@@ -502,16 +542,23 @@
 
   let canvasW = 0;
   let canvasH = 0;
+  let cachedDrawRect = null;
 
   function resizeCanvas() {
     const rect = canvasParallaxWrap.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvasW = Math.max(1, Math.round(rect.width * dpr));
-    canvasH = Math.max(1, Math.round(rect.height * dpr));
+    // 像素倍率与 450×800 序列帧源分辨率精准匹配，避免无意义 2x 超采拖慢 GPU
+    const scaleCap = Math.min(window.devicePixelRatio || 1, 1.45);
+    canvasW = Math.min(540, Math.max(1, Math.round(rect.width * scaleCap)));
+    canvasH = Math.min(960, Math.max(1, Math.round(rect.height * scaleCap)));
     if (journeyCanvas.width !== canvasW || journeyCanvas.height !== canvasH) {
       journeyCanvas.width = canvasW;
       journeyCanvas.height = canvasH;
+      cachedDrawRect = null;
       lastDrawnFrame = -1;
+      if (journeyCtx) {
+        journeyCtx.imageSmoothingEnabled = true;
+        journeyCtx.imageSmoothingQuality = 'medium';
+      }
       drawFrameToCanvas(Math.round(currentFrameFloat), true);
     }
   }
@@ -522,18 +569,24 @@
     if (drawIdx === -1) return;
     if (!force && drawIdx === lastDrawnFrame) return;
 
-    const img = frameCache[drawIdx];
-    if (!img || !canvasW || !canvasH) return;
+    const bmp = frameCache[drawIdx];
+    if (!bmp || !canvasW || !canvasH) return;
 
-    const iw = img.naturalWidth || img.width;
-    const ih = img.naturalHeight || img.height;
-    const scale = Math.max(canvasW / iw, canvasH / ih);
-    const dw = iw * scale;
-    const dh = ih * scale;
-    const dx = (canvasW - dw) * 0.5;
-    const dy = (canvasH - dh) * 0.5;
+    if (!cachedDrawRect) {
+      const iw = bmp.naturalWidth || bmp.width;
+      const ih = bmp.naturalHeight || bmp.height;
+      const scale = Math.max(canvasW / iw, canvasH / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      cachedDrawRect = {
+        dx: (canvasW - dw) * 0.5,
+        dy: (canvasH - dh) * 0.5,
+        dw,
+        dh
+      };
+    }
 
-    journeyCtx.drawImage(img, dx, dy, dw, dh);
+    journeyCtx.drawImage(bmp, cachedDrawRect.dx, cachedDrawRect.dy, cachedDrawRect.dw, cachedDrawRect.dh);
     lastDrawnFrame = drawIdx;
   }
 
@@ -557,16 +610,30 @@
     return 6;
   }
 
+  // DOM 脏检查状态缓存（避免无变化的帧重复触发样式重算）
+  let prevBarPctStr = '';
+  let prevDesktopPctStr = '';
+  let prevStatusText = '';
+  let prevFlyingState = false;
+  let prevCaptionText = '';
+  let prevCaptionVisible = false;
+  let prevProgressVal = 0;
+  const prevOverlayAlpha = new Array(OVERLAY_WINDOWS.length).fill(-1);
+  let prevFinaleT = -1;
+
   function updateVisuals(p) {
+    const dir = p - prevProgressVal;
+    prevProgressVal = p;
+
     currentFrameFloat = progressToFrame(p);
     drawFrameToCanvas(Math.round(currentFrameFloat), false);
 
-    // 动态更新当前章节高亮与顶部 HUD
+    // 章节高亮与顶部 HUD
     const ch = computeChapterFromProgress(p);
     if (ch !== activeChapter) {
       activeChapter = ch;
-      hudChapterText.textContent = PAGE_LABELS[ch] || PAGE_LABELS[0];
-      journeyBarTitle.textContent = BAR_LABELS[ch] || BAR_LABELS[0];
+      if (hudChapterText) hudChapterText.textContent = PAGE_LABELS[ch] || PAGE_LABELS[0];
+      if (journeyBarTitle) journeyBarTitle.textContent = BAR_LABELS[ch] || BAR_LABELS[0];
       railDots.forEach((dot, i) => dot.classList.toggle('is-active', i === ch));
       desktopNavBtns.forEach((btn, i) => btn.classList.toggle('is-active', i === ch));
       if (hudResetBtn) {
@@ -578,27 +645,57 @@
 
     // 底部极简红金进度条 & 电脑端百分比
     const pct = Math.max(0, Math.min(100, (p / 6) * 100));
-    journeyBarFill.style.width = `${pct.toFixed(2)}%`;
-    if (desktopJourneyPct) desktopJourneyPct.textContent = `${Math.round(pct)}%`;
+    const barPctStr = `${pct.toFixed(1)}%`;
+    if (barPctStr !== prevBarPctStr) {
+      prevBarPctStr = barPctStr;
+      journeyBarFill.style.width = barPctStr;
+    }
+    const desktopPctStr = `${Math.round(pct)}%`;
+    if (desktopJourneyPct && desktopPctStr !== prevDesktopPctStr) {
+      prevDesktopPctStr = desktopPctStr;
+      desktopJourneyPct.textContent = desktopPctStr;
+    }
 
-    const isFlying =
-      (p > 0.24 && p < 0.88) ||
-      (p > 1.38 && p < 1.88) ||
-      (p > 2.38 && p < 2.88) ||
-      (p > 3.38 && p < 3.88) ||
-      (p > 4.38 && p < 4.88);
-    if (journeyBarStatus) {
-      const litN = state.lit.filter(Boolean).length;
-      if (isFlying) {
-        journeyBarStatus.textContent = '镜头穿梭中…';
-      } else if (ch === 0) {
-        journeyBarStatus.textContent = '上下滑动探索';
-      } else {
-        journeyBarStatus.textContent = `已集 ${litN}/5 印`;
+    // 检测当前是否处于飞行穿梭区间 + 诗意微字幕胶囊
+    let inFlightSeg = -1;
+    let segLocalT = 0;
+    for (let i = 0; i < SEGMENTS.length; i++) {
+      const [sP, eP] = SEGMENTS[i];
+      if (p > sP + 0.04 && p < eP - 0.04) {
+        inFlightSeg = i;
+        segLocalT = (p - sP) / (eP - sP);
+        break;
+      }
+    }
+    const isFlying = inFlightSeg !== -1;
+    if (isFlying !== prevFlyingState) {
+      prevFlyingState = isFlying;
+      h5Stage.classList.toggle('is-flying', isFlying);
+    }
+
+    if (flightCaption) {
+      const showCap = isFlying && segLocalT >= 0.24 && segLocalT <= 0.78;
+      if (showCap) {
+        const capTxt = (dir < -0.0005 ? FLIGHT_CAPTIONS_BWD : FLIGHT_CAPTIONS_FWD)[inFlightSeg];
+        if (capTxt !== prevCaptionText) {
+          prevCaptionText = capTxt;
+          flightCaption.textContent = capTxt;
+        }
+      }
+      if (showCap !== prevCaptionVisible) {
+        prevCaptionVisible = showCap;
+        flightCaption.classList.toggle('is-visible', showCap);
       }
     }
 
-    // 控制封面与 5 站文字浮层平滑显隐（镜头飞行中完全清空，画面全屏沉浸）
+    const litN = state.lit.filter(Boolean).length;
+    const statusText = isFlying ? '镜头穿梭中…' : ch === 0 ? '上下滑动探索' : `已集 ${litN}/5 印`;
+    if (journeyBarStatus && statusText !== prevStatusText) {
+      prevStatusText = statusText;
+      journeyBarStatus.textContent = statusText;
+    }
+
+    // 封面与 5 站文字浮层平滑显隐（脏检查跳过隐藏层）
     for (let i = 0; i < OVERLAY_WINDOWS.length; i++) {
       const el = overlays[i];
       if (!el) continue;
@@ -612,18 +709,22 @@
       } else if (p > inStart && p < fullStart) {
         const t = smoothstep((p - inStart) / (fullStart - inStart));
         alpha = t;
-        shiftY = (1 - t) * 18;
+        shiftY = (1 - t) * 16;
       } else if (p > fullEnd && p < outEnd) {
         const t = smoothstep((p - fullEnd) / (outEnd - fullEnd));
         alpha = 1 - t;
-        shiftY = -t * 18;
+        shiftY = -t * 16;
       }
 
-      if (alpha > 0.015) {
-        el.style.opacity = alpha.toFixed(3);
+      const qAlpha = alpha <= 0.015 ? 0 : alpha >= 0.99 ? 1 : Math.round(alpha * 100) / 100;
+      if (qAlpha === prevOverlayAlpha[i] && (qAlpha === 0 || qAlpha === 1)) continue;
+      prevOverlayAlpha[i] = qAlpha;
+
+      if (qAlpha > 0) {
+        el.style.opacity = String(qAlpha);
         el.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0)`;
         el.style.visibility = 'visible';
-        el.classList.toggle('is-interactive', alpha > 0.45);
+        el.classList.toggle('is-interactive', qAlpha > 0.45);
       } else {
         el.style.opacity = '0';
         el.style.visibility = 'hidden';
@@ -631,33 +732,41 @@
       }
     }
 
-    // 终章幕布从底部平滑升起（p ∈ [5.48, 5.95]）
-    const finaleT = smoothstep((p - 5.48) / 0.44);
-    if (finaleT > 0.01) {
-      finaleOverlay.style.opacity = finaleT.toFixed(3);
-      finaleOverlay.style.transform = `translate3d(0, ${((1 - finaleT) * 56).toFixed(1)}px, 0)`;
-      finaleOverlay.style.visibility = 'visible';
-      finaleOverlay.classList.toggle('is-interactive', finaleT > 0.72);
-    } else {
-      finaleOverlay.style.opacity = '0';
-      finaleOverlay.style.visibility = 'hidden';
-      finaleOverlay.classList.remove('is-interactive');
+    // 终章幕布从底部平滑升起
+    const rawFinaleT = smoothstep((p - 5.48) / 0.44);
+    const qFinaleT = rawFinaleT <= 0.01 ? 0 : rawFinaleT >= 0.995 ? 1 : Math.round(rawFinaleT * 100) / 100;
+    if (qFinaleT !== prevFinaleT) {
+      prevFinaleT = qFinaleT;
+      if (qFinaleT > 0) {
+        finaleOverlay.style.opacity = String(qFinaleT);
+        finaleOverlay.style.transform = `translate3d(0, ${((1 - qFinaleT) * 48).toFixed(1)}px, 0)`;
+        finaleOverlay.style.visibility = 'visible';
+        finaleOverlay.classList.toggle('is-interactive', qFinaleT > 0.72);
+      } else {
+        finaleOverlay.style.opacity = '0';
+        finaleOverlay.style.visibility = 'hidden';
+        finaleOverlay.classList.remove('is-interactive');
+      }
+      journeyBar.classList.toggle('is-hidden', qFinaleT > 0.4);
     }
-
-    journeyBar.classList.toggle('is-hidden', finaleT > 0.4);
   }
 
-  function startLoop() {
-    if (rafId !== null) return;
+  // 手动滑动高响应 60fps 阻尼环（自动跳转时停用，避免双环打架）
+  function startManualLoop() {
+    if (rafId !== null || autoGlideAnim !== null) return;
     const tick = () => {
+      if (autoGlideAnim !== null) {
+        rafId = null;
+        return;
+      }
       const diff = targetProgress - displayProgress;
-      if (Math.abs(diff) < 0.0006 || prefersReducedMotion) {
+      if (Math.abs(diff) < 0.0008 || prefersReducedMotion) {
         displayProgress = targetProgress;
         updateVisuals(displayProgress);
         rafId = null;
         return;
       }
-      displayProgress += diff * 0.16;
+      displayProgress += diff * 0.24;
       updateVisuals(displayProgress);
       rafId = requestAnimationFrame(tick);
     };
@@ -668,75 +777,97 @@
     if (autoGlideAnim !== null) {
       cancelAnimationFrame(autoGlideAnim);
       autoGlideAnim = null;
+      isSyncingScroll = false;
     }
   }
 
-  // 平滑镜头飞跃到指定章节（点击按钮/导航时触发真实 3D 穿越动画！）
+  // 单环直驱平滑飞跃：彻底消除 scrollTop + lerp 双重滞后与卡顿！
   function glideToChapter(chapterIdx, { silent = false, instant = false } = {}) {
     const idx = Math.max(0, Math.min(STOP_TARGETS.length - 1, chapterIdx));
     const goalP = STOP_TARGETS[idx];
     const maxS = getMaxScroll();
-    const targetTop = (goalP / 6) * maxS;
 
     cancelAutoGlide();
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     if (!silent) sfx.pageTurn();
 
+    priorityTargetFrame = progressToFrame(goalP);
+    schedulePreloadPump();
+
     if (instant || prefersReducedMotion) {
-      journeyScroller.scrollTop = targetTop;
+      isSyncingScroll = true;
+      journeyScroller.scrollTop = (goalP / 6) * maxS;
       targetProgress = goalP;
       displayProgress = goalP;
       updateVisuals(goalP);
-      pumpPreloader();
+      requestAnimationFrame(() => { isSyncingScroll = false; });
       return;
     }
 
-    const startTop = journeyScroller.scrollTop;
-    const dist = targetTop - startTop;
-    if (Math.abs(dist) < 2) return;
+    const startP = displayProgress;
+    const deltaP = goalP - startP;
+    if (Math.abs(deltaP) < 0.005) return;
 
-    const chaptersSpan = Math.abs(goalP - targetProgress);
-    const duration = Math.min(2600, Math.max(780, chaptersSpan * 980));
+    // 干脆利落的电影飞跃节奏：相邻站 760ms，跨多站 1020~1360ms，不拖泥带水
+    const span = Math.abs(deltaP);
+    const duration = span <= 1.25 ? 760 : Math.min(1380, Math.round(740 + span * 140));
     const startTime = performance.now();
 
     const step = (now) => {
-      const elapsed = now - startTime;
-      const t = Math.min(1, elapsed / duration);
-      // 三次缓入缓出，飞行平滑优雅
-      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      journeyScroller.scrollTop = startTop + dist * ease;
-      targetProgress = getScrollProgress();
-      startLoop();
+      const t = Math.min(1, (now - startTime) / duration);
+      // 平滑五次缓入缓出曲线，起步轻盈、落站稳净
+      const ease = t < 0.5
+        ? 4 * t * t * t
+        : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+      const nextP = startP + deltaP * ease;
+      displayProgress = nextP;
+      targetProgress = nextP;
+      updateVisuals(nextP);
+
+      // 锁步同步滚动条但不触发二次 scroll->lerp 回调
+      isSyncingScroll = true;
+      journeyScroller.scrollTop = (nextP / 6) * getMaxScroll();
+
       if (t < 1) {
         autoGlideAnim = requestAnimationFrame(step);
       } else {
         autoGlideAnim = null;
-        pumpPreloader();
+        displayProgress = goalP;
+        targetProgress = goalP;
+        updateVisuals(goalP);
+        requestAnimationFrame(() => { isSyncingScroll = false; });
+        schedulePreloadPump();
       }
     };
     autoGlideAnim = requestAnimationFrame(step);
   }
 
-  // 监听原生滚动（手机手指上下滑 / 电脑滚轮）
+  // 原生手动滚动监听
   journeyScroller.addEventListener(
     'scroll',
     () => {
+      if (isSyncingScroll) return;
       targetProgress = getScrollProgress();
-      startLoop();
-      pumpPreloader();
+      priorityTargetFrame = progressToFrame(targetProgress);
+      startManualLoop();
+      schedulePreloadPump();
     },
     { passive: true }
   );
 
-  // 用户手动触摸或滚轮介入时立刻打断自动飞跃，把控制权还给指尖
+  // 手动介入立刻交还指尖控制权
   journeyScroller.addEventListener('touchstart', cancelAutoGlide, { passive: true });
   journeyScroller.addEventListener('wheel', cancelAutoGlide, { passive: true });
 
-  // 电脑端便利优化：鼠标在展览台任意空白处滚动滚轮，同样丝滑驱动右侧手机画卷！
+  // 电脑端展览台任意位置滚动滚轮流畅驱动画卷
   window.addEventListener(
     'wheel',
     (e) => {
       if (stationDialog.open || postcardDialog.open || easterDialog.open) return;
-      // 如果鼠标在终章表单内且表单本身在滚，优先内部滚；滚到顶继续上滚时平滑回溯到会宁站
       if (finaleOverlay.classList.contains('is-interactive') && finaleOverlay.contains(e.target)) {
         if (e.deltaY < 0 && finaleScrollInner.scrollTop <= 2) {
           e.preventDefault();
@@ -756,7 +887,6 @@
     { passive: false }
   );
 
-  // 手机端终章表单滚到顶后继续下拉，平滑回退到会宁纸雕场景
   let finaleTouchY = 0;
   finaleScrollInner.addEventListener(
     'touchstart',
@@ -777,7 +907,6 @@
     { passive: true }
   );
 
-  // 键盘上下键平滑飞跃
   document.addEventListener('keydown', (e) => {
     if (stationDialog.open || postcardDialog.open || easterDialog.open) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
@@ -790,7 +919,6 @@
     }
   });
 
-  // 快捷按钮绑定
   document.querySelectorAll('[data-goto]').forEach((el) => {
     el.addEventListener('click', () => glideToChapter(Number(el.dataset.goto)));
   });
@@ -810,31 +938,36 @@
   });
 
   /* ========================================================================
-     7. 纸雕微视差动效（电脑端 mousemove + 移动端陀螺仪）
+     7. 轻量微视差（节流到单帧 rAF，不干扰滚动流畅度）
      ======================================================================== */
   if (!prefersReducedMotion) {
-    function applyParallax(nx, ny) {
-      canvasParallaxWrap.style.transform = `translate3d(${(-nx * 5).toFixed(1)}px, ${(-ny * 4).toFixed(1)}px, 0)`;
+    let px = 0, py = 0, pRaf = null;
+    const flushParallax = () => {
+      pRaf = null;
+      canvasParallaxWrap.style.transform = `translate3d(${(-px * 4.5).toFixed(1)}px, ${(-py * 3.5).toFixed(1)}px, 0)`;
       if (sparkDustLayer) {
-        sparkDustLayer.style.transform = `translate3d(${(nx * 10).toFixed(1)}px, ${(ny * 7).toFixed(1)}px, 0)`;
+        sparkDustLayer.style.transform = `translate3d(${(px * 9).toFixed(1)}px, ${(py * 6).toFixed(1)}px, 0)`;
       }
-    }
+    };
+    const queueParallax = (nx, ny) => {
+      px = nx;
+      py = ny;
+      if (!pRaf) pRaf = requestAnimationFrame(flushParallax);
+    };
 
     h5Stage.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
       const r = h5Stage.getBoundingClientRect();
-      const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-      const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-      applyParallax(nx, ny);
+      queueParallax(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
     });
-
-    h5Stage.addEventListener('pointerleave', () => applyParallax(0, 0));
+    h5Stage.addEventListener('pointerleave', () => queueParallax(0, 0));
 
     window.addEventListener('deviceorientation', (e) => {
       if (e.gamma == null || e.beta == null) return;
-      const nx = Math.max(-1, Math.min(1, e.gamma / 28));
-      const ny = Math.max(-1, Math.min(1, (e.beta - 45) / 28));
-      applyParallax(nx, ny);
+      queueParallax(
+        Math.max(-1, Math.min(1, e.gamma / 28)),
+        Math.max(-1, Math.min(1, (e.beta - 45) / 28))
+      );
     });
   }
 
@@ -851,13 +984,15 @@
 
   function updateSparkUI(newlyLitIdx = -1) {
     const count = state.lit.filter(Boolean).length;
-    hudSparkCount.textContent = `${count}/5`;
+    if (hudSparkCount) hudSparkCount.textContent = `${count}/5`;
     if (journeyBarStatus && activeChapter > 0 && activeChapter < 6) {
-      journeyBarStatus.textContent = `已集 ${count}/5 印`;
+      const txt = `已集 ${count}/5 印`;
+      prevStatusText = txt;
+      journeyBarStatus.textContent = txt;
     }
     if (hudResetBtn) hudResetBtn.hidden = count === 0 && activeChapter === 0 && targetProgress < 0.1;
     if (desktopProgressText) desktopProgressText.textContent = `${count} / 5 枚已盖印`;
-    sealSummaryText.textContent = `已盖印 ${count} / 5 枚`;
+    if (sealSummaryText) sealSummaryText.textContent = `已盖印 ${count} / 5 枚`;
 
     state.lit.forEach((isLit, idx) => {
       const section = document.querySelector(`.overlay-station[data-station="${idx}"]`);
@@ -900,12 +1035,16 @@
     });
 
     const allLit = count === 5;
-    railCompleteTag.hidden = !allLit;
+    if (railCompleteTag) railCompleteTag.hidden = !allLit;
     if (!allLit) sideRail.classList.remove('all-lit-celebrate');
     if (allLit && newlyLitIdx !== -1) {
       sideRail.classList.remove('all-lit-celebrate');
       void sideRail.offsetWidth;
       sideRail.classList.add('all-lit-celebrate');
+      // 五印齐聚五声音阶连奏庆典
+      [261.63, 293.66, 329.63, 392.0, 440.0].forEach((freq, i) => {
+        playPluck(freq, 0.42, 0.045, i * 0.14, 'sine');
+      });
     }
   }
 
@@ -1054,7 +1193,6 @@
     });
   });
 
-  // Safari 轻触背景关闭 <dialog closedby="any"> 兼容回退
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     const outside = (e, dialog) => {
       const r = dialog.getBoundingClientRect();
@@ -1438,8 +1576,8 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#735f50';
-    ctx.font = '600 25px "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('#九秩山河  吉林建筑科技学院 · 第五届大学生网络文化节', W / 2, 1848);
+    ctx.font = '600 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('#九秩山河 #长征胜利90周年 · 吉林建筑科技学院', W / 2, 1848);
 
     return new Promise((resolve) => {
       if (postcardCanvas.toBlob) {
@@ -1488,7 +1626,7 @@
   });
 
   /* ========================================================================
-     11. 初始化与自适应尺寸监听
+     11. 初始化与按比例保位 resize
      ======================================================================== */
   relayNumberDisplay.textContent = String(state.relayNumber).padStart(5, '0');
   updateSparkUI();
@@ -1497,10 +1635,14 @@
   pumpPreloader();
 
   window.addEventListener('resize', () => {
+    const savedP = displayProgress;
     resizeCanvas();
-    targetProgress = getScrollProgress();
-    displayProgress = targetProgress;
-    updateVisuals(displayProgress);
+    isSyncingScroll = true;
+    journeyScroller.scrollTop = (savedP / 6) * getMaxScroll();
+    targetProgress = savedP;
+    displayProgress = savedP;
+    updateVisuals(savedP);
+    requestAnimationFrame(() => { isSyncingScroll = false; });
   });
 
   const finishLoader = () => {
@@ -1509,11 +1651,11 @@
   };
 
   if (document.readyState === 'complete') {
-    setTimeout(finishLoader, prefersReducedMotion ? 50 : 520);
+    setTimeout(finishLoader, prefersReducedMotion ? 50 : 420);
   } else {
     window.addEventListener('load', () => {
-      setTimeout(finishLoader, prefersReducedMotion ? 50 : 450);
+      setTimeout(finishLoader, prefersReducedMotion ? 50 : 360);
     }, { once: true });
-    setTimeout(finishLoader, 1500);
+    setTimeout(finishLoader, 1200);
   }
 })();
