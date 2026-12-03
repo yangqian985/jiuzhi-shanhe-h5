@@ -374,55 +374,79 @@
   }
 
   /* ========================================================================
-     5. 手机友好轻量化雪碧图（1728×3072 · 36帧，严格串行优先加载 t1->t5，零爆显存）
+     5. 高清雪碧图（每段 36 帧拆为 2 张 2808×2496，单帧 468×832；
+        严格串行加载 + 只保留当前前后两段解码，手机显存安全）
      ======================================================================== */
   const SPRITE_COLS = 6;
-  const SPRITE_ROWS = 6;
-  const SPRITE_FRAMES = SPRITE_COLS * SPRITE_ROWS; // 36 帧 + 60fps 帧间光学柔融
-  const CELL_W = 288;
-  const CELL_H = 512;
+  const SPRITE_ROWS = 3;
+  const SHEETS_PER_SEG = 2;
+  const FRAMES_PER_SHEET = SPRITE_COLS * SPRITE_ROWS; // 18
+  const SPRITE_FRAMES = FRAMES_PER_SHEET * SHEETS_PER_SEG; // 36 帧
+  const CELL_W = 468;
+  const CELL_H = 832;
+  const SPRITE_VER = 7;
 
-  const spriteCache = new Array(5).fill(null);
+  const spriteCache = new Array(5).fill(null); // 每项为 [sheet0, sheet1]
   const spritePromises = new Array(5).fill(null);
   let seqQueueRunning = false;
+
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => {
+        if (typeof im.decode === 'function') {
+          im.decode().then(() => resolve(im)).catch(() => resolve(im));
+        } else {
+          resolve(im);
+        }
+      };
+      im.onerror = () => resolve(null);
+      im.src = src;
+    });
+  }
 
   function loadSprite(segIdx) {
     if (segIdx < 0 || segIdx > 4) return Promise.resolve(null);
     if (spriteCache[segIdx]) return Promise.resolve(spriteCache[segIdx]);
     if (spritePromises[segIdx]) return spritePromises[segIdx];
 
-    const p = new Promise((resolve) => {
-      const im = new Image();
-      im.decoding = 'async';
-      im.onload = () => {
-        const finish = () => {
-          spriteCache[segIdx] = im;
-          resolve(im);
-        };
-        if (typeof im.decode === 'function') {
-          im.decode().then(finish).catch(finish);
-        } else {
-          finish();
+    const p = (async () => {
+      const sheets = [];
+      for (let s = 0; s < SHEETS_PER_SEG; s++) {
+        const im = await loadImage(`assets/transitions/t${segIdx + 1}_${s}.webp?v=${SPRITE_VER}`);
+        if (!im) {
+          spritePromises[segIdx] = null;
+          return null;
         }
-      };
-      im.onerror = () => {
-        spritePromises[segIdx] = null;
-        resolve(null);
-      };
-      im.src = `assets/transitions/t${segIdx + 1}.webp?v=6`;
-    });
+        sheets.push(im);
+      }
+      spriteCache[segIdx] = sheets;
+      return sheets;
+    })();
 
     spritePromises[segIdx] = p;
     return p;
   }
 
-  // 严格按序一张一张加载（先独占带宽秒下 t1，再依次 t2..t5），避免手机并发抢带宽导致第一下点击没动画
+  // 只保留当前站前后两段的高清雪碧图，其余释放，避免手机 WebView 显存溢出
+  function releaseFarSprites(chapter) {
+    for (let i = 0; i < 5; i++) {
+      if (i === chapter || i === chapter - 1) continue;
+      if (spriteCache[i]) {
+        spriteCache[i].forEach((im) => { im.src = ''; });
+        spriteCache[i] = null;
+        spritePromises[i] = null;
+      }
+    }
+  }
+
+  // 严格按序加载：先下一段（前进），再上一段（回退）
   async function warmAhead(chapter) {
     if (seqQueueRunning) return;
     seqQueueRunning = true;
-    const order = [];
-    for (let i = Math.max(0, chapter); i < 5; i++) order.push(i);
-    for (let i = 0; i < Math.min(chapter, 5); i++) order.push(i);
+    releaseFarSprites(chapter);
+    const order = [chapter, chapter - 1].filter((i) => i >= 0 && i < 5);
     for (const seg of order) {
       if (!spriteCache[seg]) {
         await loadSprite(seg);
@@ -431,7 +455,7 @@
     seqQueueRunning = false;
   }
 
-  function waitForSprite(segIdx, timeoutMs = 850) {
+  function waitForSprite(segIdx, timeoutMs = 1500) {
     if (spriteCache[segIdx]) return Promise.resolve(spriteCache[segIdx]);
     return Promise.race([
       loadSprite(segIdx),
@@ -440,7 +464,7 @@
   }
 
   /* ========================================================================
-     6. 60fps 零卡顿点击跳转 + 单纹理雪碧图电影穿梭引擎
+     6. 60fps 零卡顿点击跳转 + 高清雪碧图电影穿梭引擎
      ======================================================================== */
   let canvasW = 0;
   let canvasH = 0;
@@ -448,20 +472,25 @@
 
   function resizeTransitionCanvas() {
     const rect = canvasParallaxWrap.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.45);
-    canvasW = Math.min(540, Math.max(1, Math.round(rect.width * dpr)));
-    canvasH = Math.min(960, Math.max(1, Math.round(rect.height * dpr)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvasW = Math.min(1080, Math.max(1, Math.round(rect.width * dpr)));
+    canvasH = Math.min(1920, Math.max(1, Math.round(rect.height * dpr)));
     if (transitionCanvas.width !== canvasW || transitionCanvas.height !== canvasH) {
       transitionCanvas.width = canvasW;
       transitionCanvas.height = canvasH;
     }
+    tCtx.imageSmoothingEnabled = true;
+    tCtx.imageSmoothingQuality = 'high';
   }
 
-  function drawSpriteCell(sheet, frameIdx, alpha = 1) {
-    if (!sheet || !canvasW || !canvasH) return;
+  function drawSpriteCell(sheets, frameIdx, alpha = 1) {
+    if (!sheets || !canvasW || !canvasH) return;
     const k = Math.max(0, Math.min(SPRITE_FRAMES - 1, frameIdx));
-    const col = k % SPRITE_COLS;
-    const row = Math.floor(k / SPRITE_COLS);
+    const sheet = sheets[Math.floor(k / FRAMES_PER_SHEET)];
+    if (!sheet) return;
+    const local = k % FRAMES_PER_SHEET;
+    const col = local % SPRITE_COLS;
+    const row = Math.floor(local / SPRITE_COLS);
     const sx = col * CELL_W;
     const sy = row * CELL_H;
 
@@ -481,10 +510,13 @@
     const clamped = Math.max(0, Math.min(SPRITE_FRAMES - 1, fFloat));
     const baseIdx = Math.floor(clamped);
     const nextIdx = Math.min(SPRITE_FRAMES - 1, baseIdx + 1);
-    const blend = clamped - baseIdx;
+    const blendRaw = clamped - baseIdx;
+    // 每帧前后各约 30% 时间保持单帧清晰，只在中段快速柔融 -> 既无跳帧也无重影发虚
+    const b = Math.max(0, Math.min(1, (blendRaw - 0.3) / 0.4));
+    const blend = b * b * (3 - 2 * b);
 
     drawSpriteCell(sheet, baseIdx, 1);
-    if (nextIdx !== baseIdx && blend > 0.015) {
+    if (nextIdx !== baseIdx && blend > 0.01) {
       drawSpriteCell(sheet, nextIdx, blend);
     }
     tCtx.globalAlpha = 1;
