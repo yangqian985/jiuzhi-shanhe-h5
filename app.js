@@ -558,9 +558,20 @@
   const relayNameInput = document.getElementById('relayNameInput');
   const postcardCanvas = document.getElementById('postcardCanvas');
   const postcardDialog = document.getElementById('postcardDialog');
+  const postcardPreviewWrap = document.getElementById('postcardPreviewWrap');
   const postcardPreviewImg = document.getElementById('postcardPreviewImg');
+  const holoStageBox = document.getElementById('holoStageBox');
+  const holoCardStage = document.getElementById('holoCardStage');
+  const holoSideBadge = document.getElementById('holoSideBadge');
+  const holoFlipBtn = document.getElementById('holoFlipBtn');
+  const holoResetBtn = document.getElementById('holoResetBtn');
+  const modeHoloBtn = document.getElementById('modeHoloBtn');
+  const modeFlatBtn = document.getElementById('modeFlatBtn');
+  const postcardSaveTipText = document.getElementById('postcardSaveTipText');
   const downloadPostcardLink = document.getElementById('downloadPostcardLink');
   const copyShareBtn = document.getElementById('copyShareBtn');
+  let holoViewer = null;
+  let holoMode = '3d'; // '3d' | 'flat'
 
   let toastTimer = null;
   function showToast(msg) {
@@ -1761,7 +1772,7 @@
     ctx.font = '600 24px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText('#九秩山河 #长征胜利90周年 · 吉林建筑科技学院', W / 2, 1848);
 
-    return new Promise((resolve) => {
+    const url = await new Promise((resolve) => {
       if (postcardCanvas.toBlob) {
         postcardCanvas.toBlob((blob) => {
           if (blob) {
@@ -1776,16 +1787,115 @@
         resolve(postcardCanvas.toDataURL('image/png'));
       }
     });
+
+    return {
+      url,
+      cardData: {
+        img,
+        sceneBg: scene.bg,
+        sceneName: scene.name,
+        sceneSub: scene.sub,
+        userName,
+        relayStr,
+        quote: selectedQuote,
+        seals: STATIONS.map((s) => s.seal),
+        lit: [...state.lit]
+      }
+    };
   }
+
+  function applyPostcardViewMode(mode) {
+    holoMode = mode;
+    const is3d = mode === '3d';
+    if (holoStageBox) holoStageBox.hidden = !is3d;
+    if (postcardPreviewWrap) postcardPreviewWrap.hidden = is3d;
+    if (modeHoloBtn) {
+      modeHoloBtn.classList.toggle('is-active', is3d);
+      modeHoloBtn.setAttribute('aria-selected', String(is3d));
+    }
+    if (modeFlatBtn) {
+      modeFlatBtn.classList.toggle('is-active', !is3d);
+      modeFlatBtn.setAttribute('aria-selected', String(!is3d));
+    }
+    if (postcardSaveTipText) {
+      postcardSaveTipText.textContent = is3d
+        ? '拖动卡片赏鉴暗金流光 · 点击「翻转看背面」查看寄语与邮戳'
+        : '长按上方平面原图 · 保存到手机相册';
+    }
+    if (holoViewer) {
+      if (is3d && postcardDialog.open) holoViewer.start();
+      else holoViewer.pause();
+    }
+  }
+
+  if (modeHoloBtn) {
+    modeHoloBtn.addEventListener('click', () => {
+      sfx.gentle();
+      applyPostcardViewMode('3d');
+    });
+  }
+  if (modeFlatBtn) {
+    modeFlatBtn.addEventListener('click', () => {
+      sfx.gentle();
+      applyPostcardViewMode('flat');
+    });
+  }
+  if (holoFlipBtn) {
+    holoFlipBtn.addEventListener('click', () => {
+      sfx.pageTurn();
+      if (holoViewer) holoViewer.flip();
+    });
+  }
+  if (holoResetBtn) {
+    holoResetBtn.addEventListener('click', () => {
+      sfx.gentle();
+      if (holoViewer) holoViewer.reset(true);
+    });
+  }
+  postcardDialog.addEventListener('close', () => {
+    if (holoViewer) holoViewer.pause();
+  });
 
   postcardForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const url = await renderPostcard();
+      const { url, cardData } = await renderPostcard();
       postcardPreviewImg.src = url;
       downloadPostcardLink.href = url;
       sfx.stamp();
       postcardDialog.showModal();
+
+      // 按需懒加载 Three.js 3D 暗金烫金明信片引擎，不影响前面 5 站首屏速度
+      try {
+        if (!holoViewer && holoCardStage) {
+          const mod = await import('./holo-postcard.js?v=10');
+          holoViewer = new mod.HoloPostcardViewer(holoCardStage, {
+            onFlipChange: (isBack) => {
+              if (holoSideBadge) {
+                holoSideBadge.textContent = isBack ? '背面 · 寄语与纪念邮戳' : '正面 · 纸雕山河';
+              }
+              if (holoFlipBtn) {
+                holoFlipBtn.textContent = isBack ? '翻转看正面' : '翻转看背面';
+              }
+              if (postcardSaveTipText && holoMode === '3d') {
+                postcardSaveTipText.textContent = isBack
+                  ? '拖动赏鉴背面暗金流光 · 点击「翻转看正面」回看纸雕山河'
+                  : '拖动卡片赏鉴暗金流光 · 点击「翻转看背面」查看寄语与邮戳';
+              }
+            }
+          });
+        }
+        if (holoViewer) {
+          applyPostcardViewMode('3d');
+          holoViewer.updateCard(cardData);
+          holoViewer.start();
+        } else {
+          applyPostcardViewMode('flat');
+        }
+      } catch (webglErr) {
+        console.warn('3D 立体卡降级为高清平面模式:', webglErr);
+        applyPostcardViewMode('flat');
+      }
     } catch (err) {
       console.error('生成明信片失败:', err);
       showToast('明信片生成受阻，请重试');
@@ -1793,7 +1903,7 @@
   });
 
   copyShareBtn.addEventListener('click', async () => {
-    const shareUrl = 'https://yangqian985.github.io/jiuzhi-shanhe-h5/';
+    const shareUrl = `${window.location.origin}${window.location.pathname}`;
     const shareText = `我在《九秩山河 · 纸雕长征卷》完成了第 ${state.relayNumber} 号青春接力，轻触画面一镜穿梭五重立体纸雕山河：${shareUrl}`;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {

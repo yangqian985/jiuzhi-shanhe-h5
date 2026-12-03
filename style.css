@@ -2060,6 +2060,108 @@ dialog::backdrop {
   color: var(--vermilion-deep);
 }
 
+.postcard-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(43, 33, 26, 0.08);
+  border: 1px solid rgba(184, 135, 63, 0.3);
+}
+
+.mode-tab {
+  padding: 7px 6px;
+  border-radius: 7px;
+  font-family: var(--font-kai);
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  background: transparent;
+  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+.mode-tab.is-active {
+  background: linear-gradient(180deg, #fffaf0 0%, #f7e9d3 100%);
+  color: var(--vermilion-deep);
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(43, 33, 26, 0.12), inset 0 0 0 1px rgba(184, 135, 63, 0.45);
+}
+
+.holo-stage-box {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(184, 135, 63, 0.52);
+  background:
+    radial-gradient(circle at 50% 42%, #3d2e24 0%, #241b16 62%, #18110e 100%);
+  box-shadow:
+    0 12px 30px rgba(24, 15, 10, 0.28),
+    inset 0 0 0 1px rgba(231, 198, 134, 0.16);
+}
+
+.holo-stage-canvas {
+  width: 100%;
+  height: min(50dvh, 410px);
+  min-height: 290px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.holo-stage-canvas:active {
+  cursor: grabbing;
+}
+
+.holo-stage-canvas canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.holo-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  background: rgba(24, 17, 13, 0.82);
+  border-top: 1px solid rgba(184, 135, 63, 0.28);
+}
+
+.holo-side-badge {
+  font-family: var(--font-fangsong);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #e9d2a2;
+}
+
+.holo-stage-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.holo-mini-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-family: var(--font-kai);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #fdf7ec;
+  background: rgba(184, 135, 63, 0.24);
+  border: 1px solid rgba(229, 192, 123, 0.56);
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.holo-mini-btn:hover {
+  background: rgba(184, 135, 63, 0.42);
+  border-color: #f4d89c;
+}
+
 .postcard-preview-wrap {
   width: fit-content;
   max-width: 100%;
