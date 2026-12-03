@@ -1,5 +1,5 @@
 /* ==========================================================================
-   九秩山河 · 纸雕长征卷 — 博物馆级立体纸雕互动H5样式（OJO P0/P1/P2 全面升级版）
+   九秩山河 · 纸雕长征卷 — 一镜到底指尖滚动漫游 H5（v3 立体穿梭版）
    ========================================================================== */
 
 :root {
@@ -15,10 +15,7 @@
   --ink: #2b211a;
   --ink-soft: #645245;
   --ink-faint: #8c7767;
-  --wood-dark: #4f2d1b;
-  --wood-light: #7c492d;
 
-  /* 古典楷体 / 仿宋 / 宋体原生无外网依赖字族 */
   --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "FangSong", "STSong", serif;
   --font-fangsong: "FangSong", "STFangsong", "Songti SC", "STSong", "SimSun", serif;
   --font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
@@ -65,7 +62,7 @@ button {
   outline-offset: 2px;
 }
 
-/* 仿宣纸纹理层（纯CSS SVG噪点叠加，无外链依赖） */
+/* 仿宣纸纹理层 */
 .xuan-texture {
   background-color: var(--paper-card);
   background-image:
@@ -75,7 +72,7 @@ button {
 }
 
 /* ==========================================================================
-   P0 首屏加载展卷仪式层
+   首屏加载展卷仪式层
    ========================================================================== */
 .scroll-loader {
   position: fixed;
@@ -107,7 +104,7 @@ button {
 @media (prefers-reduced-motion: no-preference) {
   .loader-axis {
     transform: scaleX(0);
-    animation: axisStretch 0.62s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+    animation: axisStretch 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
   }
 }
 
@@ -126,7 +123,7 @@ button {
 }
 
 /* ==========================================================================
-   P2 电脑端：温润宣纸轻型数字展览台
+   电脑端：温润宣纸轻型数字展览台
    ========================================================================== */
 .desktop-frame-info {
   display: none;
@@ -158,8 +155,8 @@ button {
   .desktop-frame-info {
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    width: 360px;
+    gap: 16px;
+    width: 364px;
     padding-left: 20px;
     border-left: 1.5px solid var(--gold);
     color: var(--ink);
@@ -207,13 +204,17 @@ button {
 
   .desktop-hint {
     margin: 0;
-    font-size: 12.8px;
-    line-height: 1.75;
+    font-size: 12.6px;
+    line-height: 1.72;
     color: var(--ink-soft);
-    padding: 12px 14px;
+    padding: 11px 13px;
     border-radius: 8px;
     background: rgba(253, 247, 236, 0.65);
     border: 1px solid rgba(184, 135, 63, 0.34);
+  }
+
+  .desktop-hint strong {
+    color: var(--vermilion-deep);
   }
 
   .desktop-quick-nav {
@@ -271,7 +272,7 @@ button {
   .desktop-status {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
     padding: 12px 14px;
     border-radius: 10px;
     background: rgba(253, 247, 236, 0.78);
@@ -283,6 +284,12 @@ button {
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .desktop-pct {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    color: var(--gold);
   }
 
   .btn-reset-mini {
@@ -434,12 +441,12 @@ button {
 }
 
 /* ==========================================================================
-   P1 右侧星火进度轴（暗点 → 光晕爆发 → 发光金色五角星★ + 满星「薪火传承」）
+   右侧星火进度轴
    ========================================================================== */
 .side-rail {
   position: absolute;
   right: 8px;
-  top: 52%;
+  top: 50%;
   transform: translateY(-50%);
   z-index: 28;
   display: flex;
@@ -472,7 +479,6 @@ button {
   transition: transform 0.25s ease, background-color 0.25s ease, box-shadow 0.3s ease;
 }
 
-/* 点亮后变为发光金色五角星 ★ */
 .rail-dot.is-lit .rail-node {
   width: 13px;
   height: 13px;
@@ -494,7 +500,6 @@ button {
   background: linear-gradient(135deg, #ffe59e 0%, #b52d23 100%);
 }
 
-/* 光晕爆发动画 */
 @media (prefers-reduced-motion: no-preference) {
   .rail-dot.just-lit::after {
     content: "";
@@ -558,7 +563,112 @@ button {
 }
 
 /* ==========================================================================
-   P1 中景漂浮烫金微粒视差层
+   核心一镜到底原生滚动容器 + Sticky 60fps Canvas 舞台
+   ========================================================================== */
+.journey-scroller {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+
+.journey-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.journey-track {
+  position: relative;
+  width: 100%;
+  height: 820%;
+}
+
+.journey-viewport {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+@media (min-width: 780px) {
+  .journey-viewport {
+    height: min(calc(100dvh - 44px), 840px);
+  }
+}
+
+.canvas-parallax-wrap {
+  position: absolute;
+  inset: -12px;
+  z-index: 1;
+  transition: transform 0.24s ease-out;
+  will-change: transform;
+}
+
+.cover-fallback-pic {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.cover-fallback-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+}
+
+#journeyCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.paper-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(247, 229, 204, 0.62) 0%,
+      rgba(247, 229, 204, 0.16) 17%,
+      rgba(247, 229, 204, 0) 29%,
+      rgba(247, 229, 204, 0) 73%,
+      rgba(247, 229, 204, 0.34) 85%,
+      rgba(247, 229, 204, 0.9) 100%
+    );
+}
+
+.gold-border-frame {
+  position: absolute;
+  inset: 9px;
+  z-index: 3;
+  pointer-events: none;
+  border: 1px solid rgba(184, 135, 63, 0.36);
+  border-radius: 14px;
+}
+
+.gold-border-frame::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(184, 135, 63, 0.16);
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   中景漂浮烫金微粒视差层
    ========================================================================== */
 .spark-dust-layer {
   position: absolute;
@@ -603,129 +713,34 @@ button {
 }
 
 /* ==========================================================================
-   P0 翻屏容器：画轴展开替代硬切（clip-path + scale 透视 600ms）
+   连续滚动浮层场景（飞行中平滑隐去，抵达景点时从容浮现）
    ========================================================================== */
-.scroll-book {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  touch-action: pan-y;
-}
-
-.page {
+.scene-overlay {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: linear-gradient(180deg, var(--bg-top, var(--paper)) 0%, var(--bg-bot, var(--paper)) 100%);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  z-index: 1;
-  clip-path: inset(100% 0 0 0);
-  transform: translate3d(0, 28px, 0);
-  transition:
-    clip-path 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    opacity 0.45s ease,
-    visibility 0s linear 0.6s;
+  will-change: opacity, transform;
 }
 
-.page.is-past {
-  clip-path: inset(0 0 100% 0);
-  transform: translate3d(0, -28px, 0);
-  opacity: 0;
-  visibility: hidden;
-}
-
-.page.is-active {
-  z-index: 5;
-  opacity: 1;
+.scene-overlay.is-interactive {
   visibility: visible;
+  pointer-events: none;
+}
+
+.scene-overlay.is-interactive button,
+.scene-overlay.is-interactive a,
+.scene-overlay.is-interactive input {
   pointer-events: auto;
-  clip-path: inset(0 0 0 0);
-  transform: translate3d(0, 0, 0);
-  transition:
-    clip-path 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    opacity 0.35s ease,
-    visibility 0s linear 0s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page,
-  .page.is-past,
-  .page.is-active {
-    clip-path: none;
-    transform: none;
-    transition: opacity 0.2s ease, visibility 0s linear 0s;
-  }
-}
-
-/* 纸雕原图背景 + 微缩放透视与视差 */
-.art-backdrop {
-  position: absolute;
-  inset: -14px;
-  z-index: 1;
-  display: block;
-  transition: transform 0.25s ease-out;
-}
-
-.art-backdrop img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center center;
-  display: block;
-  transform: scale(1.04);
-  transition: transform 0.85s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-
-.page.is-active .art-backdrop img {
-  transform: scale(1);
-}
-
-.paper-vignette {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      180deg,
-      rgba(247, 229, 204, 0.72) 0%,
-      rgba(247, 229, 204, 0.24) 18%,
-      rgba(247, 229, 204, 0) 30%,
-      rgba(247, 229, 204, 0) 72%,
-      rgba(247, 229, 204, 0.35) 84%,
-      rgba(247, 229, 204, 0.88) 100%
-    );
-}
-
-.gold-border-frame {
-  position: absolute;
-  inset: 9px;
-  z-index: 3;
-  pointer-events: none;
-  border: 1px solid rgba(184, 135, 63, 0.36);
-  border-radius: 14px;
-}
-
-.gold-border-frame::after {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border: 1px solid rgba(184, 135, 63, 0.16);
-  border-radius: 10px;
 }
 
 /* ==========================================================================
-   P0 Screen 0：故宫文物竖排题签 + 六边形印鉴 + 线装书折角横批
+   Overlay 0：故宫文物竖排题签封面
    ========================================================================== */
 .cover-plaque-area {
   position: relative;
@@ -745,7 +760,6 @@ button {
   width: 228px;
 }
 
-/* 左上六边形「九秩」朱砂印鉴 */
 .hex-seal-badge {
   position: absolute;
   left: 16px;
@@ -755,13 +769,12 @@ button {
   filter: drop-shadow(0 3px 8px rgba(181, 45, 35, 0.28));
 }
 
-/* 中央竖排装裱题签「九秩山河」（高度严格控制在 ~20% 屏高） */
 .vertical-plaque {
   display: inline-flex;
   align-items: stretch;
   gap: 7px;
   padding: 8px 10px;
-  background: rgba(253, 247, 236, 0.66);
+  background: rgba(253, 247, 236, 0.68);
   border-top: 1.5px solid var(--gold);
   border-bottom: 1.5px solid var(--gold);
   box-shadow: 0 6px 20px rgba(43, 33, 26, 0.08);
@@ -803,7 +816,6 @@ button {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* 右下朱砂篆书风矩形年份印框 */
 .year-seal-box {
   position: absolute;
   right: 10px;
@@ -812,10 +824,10 @@ button {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 5px 5px;
+  padding: 5px;
   border: 1.4px solid var(--vermilion);
   border-radius: 3px;
-  background: rgba(253, 247, 236, 0.72);
+  background: rgba(253, 247, 236, 0.74);
   color: var(--vermilion);
   font-family: var(--font-fangsong);
   font-size: 10.5px;
@@ -831,7 +843,6 @@ button {
   opacity: 0.7;
 }
 
-/* 仿线装书折角横批「纸雕长征卷」 */
 .book-banner-wrap {
   position: relative;
   width: 186px;
@@ -862,27 +873,43 @@ button {
 .cover-bottom {
   position: relative;
   z-index: 10;
-  padding: 0 24px calc(22px + env(safe-area-inset-bottom, 0px));
+  padding: 0 22px calc(66px + env(safe-area-inset-bottom, 0px));
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
 }
 
 .cover-lead {
   margin: 0;
   font-family: var(--font-fangsong);
-  font-size: 14px;
-  line-height: 1.8;
-  letter-spacing: 0.12em;
+  font-size: 13.5px;
+  line-height: 1.75;
+  letter-spacing: 0.1em;
   color: var(--ink);
 }
 
-/* P1 底部低对比度评审备案小字 */
+.cover-scroll-gesture {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-fangsong);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  letter-spacing: 0.06em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cover-scroll-gesture svg {
+    animation: cueFloat 2s ease-in-out infinite;
+  }
+}
+
 .cover-review-meta {
-  margin: 2px 0 0;
-  font-size: 10px;
+  margin: 0;
+  font-size: 9.8px;
   letter-spacing: 0.04em;
   color: #9e783e;
   white-space: nowrap;
@@ -897,15 +924,15 @@ button {
   justify-content: center;
   gap: 8px;
   min-width: 184px;
-  padding: 12px 26px;
+  padding: 11px 24px;
   border-radius: var(--radius-pill);
   background: linear-gradient(135deg, #c6372a 0%, #941e16 100%);
   color: #fdf6e9;
   font-family: var(--font-kai);
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  padding-left: calc(26px + 0.08em);
+  letter-spacing: 0.14em;
+  padding-left: calc(24px + 0.07em);
   text-decoration: none;
   border: 1px solid rgba(229, 192, 123, 0.72);
   box-shadow: 0 8px 22px rgba(148, 30, 22, 0.28);
@@ -949,7 +976,7 @@ button {
 }
 
 /* ==========================================================================
-   P0 章节页三层字排体系（壹—伍屏统一）+ 右侧动态朱砂印章
+   章节页三层字排体系 + 右侧动态朱砂印章
    ========================================================================== */
 .station-top-bar {
   position: relative;
@@ -967,7 +994,6 @@ button {
   gap: 10px;
 }
 
-/* 第一层：大字楷书章序（朱砂红） */
 .tier-num {
   font-family: var(--font-kai);
   font-size: clamp(46px, 12.5vw, 56px);
@@ -984,7 +1010,6 @@ button {
   padding-top: 2px;
 }
 
-/* 第二层：中字楷书章名（古墨褐） */
 .tier-name {
   margin: 0;
   font-family: var(--font-kai);
@@ -996,7 +1021,6 @@ button {
   text-shadow: 0 1px 8px rgba(253, 247, 236, 0.9);
 }
 
-/* 第三层：地名 + 年份（仿宋 + 金色细分隔线） */
 .tier-loc-row {
   display: inline-flex;
   align-items: center;
@@ -1022,7 +1046,6 @@ button {
   color: var(--ink-soft);
 }
 
-/* P1 动态朱砂印章（答题前虚线篆框，答题后阴刻白字 / 阳刻红字交替 + 墨迹晕染扩散） */
 .station-seal-stamp {
   position: relative;
   flex-shrink: 0;
@@ -1037,7 +1060,7 @@ button {
   font-weight: 700;
   color: rgba(181, 45, 35, 0.42);
   border: 1.5px dashed rgba(181, 45, 35, 0.42);
-  background: rgba(253, 247, 236, 0.55);
+  background: rgba(253, 247, 236, 0.58);
   transition: transform 0.3s ease, background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease;
 }
 
@@ -1050,8 +1073,7 @@ button {
   pointer-events: none;
 }
 
-/* 阴刻白字印章（红底白字） */
-.page-station.is-lit .station-seal-stamp.seal-yin,
+.overlay-station.is-lit .station-seal-stamp.seal-yin,
 .dialog-seal-badge.is-stamped.seal-yin,
 .seal-slot.is-lit.seal-yin .seal-box {
   color: #fdf7ec;
@@ -1061,8 +1083,7 @@ button {
   transform: rotate(-5deg);
 }
 
-/* 阳刻红字印章（宣纸底红框红字） */
-.page-station.is-lit .station-seal-stamp.seal-yang,
+.overlay-station.is-lit .station-seal-stamp.seal-yang,
 .dialog-seal-badge.is-stamped.seal-yang,
 .seal-slot.is-lit.seal-yang .seal-box {
   color: #b52d23;
@@ -1140,7 +1161,7 @@ button {
 .beacon-label {
   padding: 3px 9px;
   border-radius: var(--radius-pill);
-  background: rgba(43, 33, 26, 0.74);
+  background: rgba(43, 33, 26, 0.76);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(229, 192, 123, 0.58);
@@ -1151,16 +1172,16 @@ button {
   white-space: nowrap;
 }
 
-.page-station.is-lit .beacon-core {
+.overlay-station.is-lit .beacon-core {
   background: radial-gradient(circle, #fffdf4 0%, #c88d32 70%, #8f5c16 100%);
   box-shadow: 0 0 10px rgba(200, 141, 50, 0.65);
 }
 
-.page-station.is-lit .beacon-label {
-  background: rgba(127, 28, 21, 0.84);
+.overlay-station.is-lit .beacon-label {
+  background: rgba(127, 28, 21, 0.86);
 }
 
-/* P2 探索彩蛋触发签（长按寻史） */
+/* 长按寻史彩蛋签 */
 .easter-trigger {
   position: absolute;
   left: var(--ex, 22%);
@@ -1172,7 +1193,7 @@ button {
   gap: 5px;
   padding: 4px 8px;
   border-radius: var(--radius-pill);
-  background: rgba(253, 247, 236, 0.74);
+  background: rgba(253, 247, 236, 0.76);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
   border: 1px dashed rgba(184, 135, 63, 0.75);
@@ -1197,21 +1218,15 @@ button {
   background: var(--gold);
 }
 
-/* 底部操作区 */
+/* 章节底部操作区（位于固定漫游进度条之上，清爽无遮挡） */
 .station-footer {
   position: relative;
   z-index: 10;
-  padding: 0 24px calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: 0 24px calc(68px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-}
-
-.station-action-row {
-  width: 100%;
-  display: flex;
-  justify-content: center;
+  gap: 8px;
 }
 
 .btn-station {
@@ -1219,7 +1234,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 9px;
-  padding: 11px 22px;
+  padding: 10px 21px;
   border-radius: var(--radius-pill);
   background: rgba(253, 247, 236, 0.92);
   backdrop-filter: blur(8px);
@@ -1227,7 +1242,7 @@ button {
   border: 1px solid rgba(181, 45, 35, 0.45);
   color: var(--vermilion-deep);
   font-family: var(--font-kai);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.08em;
   box-shadow: 0 6px 20px rgba(43, 33, 26, 0.12);
@@ -1246,13 +1261,13 @@ button {
   box-shadow: 0 0 0 3px rgba(184, 135, 63, 0.22);
 }
 
-.page-station.is-lit .btn-station {
+.overlay-station.is-lit .btn-station {
   background: linear-gradient(135deg, #c13328 0%, #921e16 100%);
   color: #fdf7ec;
   border-color: rgba(229, 192, 123, 0.68);
 }
 
-.page-station.is-lit .btn-station-dot {
+.overlay-station.is-lit .btn-station-dot {
   background: #fde09b;
 }
 
@@ -1262,9 +1277,9 @@ button {
   gap: 4px;
   font-family: var(--font-fangsong);
   font-size: 11.5px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--ink-soft);
-  padding: 3px 10px;
+  padding: 2px 10px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1279,13 +1294,120 @@ button {
 }
 
 /* ==========================================================================
-   P1 终屏：集章入场仪式 + 笔触引导线 + 实体明信片定制
+   底部固定极简漫游进度条（同步复刻抖音沉浸探索底部进度条美学）
    ========================================================================== */
-.page-finale {
-  background-color: #f4dec0;
+.journey-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 26;
+  padding: 8px 12px 9px;
+  border-radius: 12px;
+  background: rgba(253, 247, 236, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(184, 135, 63, 0.42);
+  box-shadow: 0 6px 20px rgba(43, 33, 26, 0.08);
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.journey-bar.is-hidden {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.journey-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.jb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.jb-seal {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid rgba(181, 45, 35, 0.55);
+  background: rgba(181, 45, 35, 0.08);
+  color: var(--vermilion);
+  font-family: var(--font-kai);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.jb-title {
+  font-family: var(--font-kai);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jb-status {
+  flex-shrink: 0;
+  font-family: var(--font-fangsong);
+  font-size: 11px;
+  color: var(--ink-soft);
+  letter-spacing: 0.04em;
+}
+
+.jb-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(100, 82, 69, 0.16);
+  overflow: hidden;
+}
+
+.jb-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--gold) 0%, var(--vermilion) 100%);
+  will-change: width;
+}
+
+.jb-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(253, 247, 236, 0.85);
+}
+
+/* ==========================================================================
+   Overlay 6：终屏（集章墙 + 实体明信片定制）
+   ========================================================================== */
+.overlay-finale {
+  z-index: 24;
+  background-color: rgba(244, 222, 192, 0.96);
   background-image:
     radial-gradient(circle at 82% 10%, rgba(181, 45, 35, 0.08), transparent 45%),
     radial-gradient(circle at 16% 86%, rgba(184, 135, 63, 0.14), transparent 50%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.overlay-finale.is-interactive {
+  pointer-events: auto;
 }
 
 .finale-scroll-inner {
@@ -1296,7 +1418,7 @@ button {
   padding: calc(52px + env(safe-area-inset-top, 0px)) 36px calc(22px + env(safe-area-inset-bottom, 0px)) 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
   scrollbar-width: none;
 }
 
@@ -1383,18 +1505,6 @@ button {
   background: rgba(246, 227, 201, 0.35);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .page-finale.is-active .seal-slot.is-lit .seal-box {
-    animation: finaleSealFlyIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) calc(0.14s + var(--si, 0) * 0.1s) both;
-  }
-}
-
-@keyframes finaleSealFlyIn {
-  0% { opacity: 0; transform: translateX(28px) scale(1.25) rotate(8deg); }
-  70% { opacity: 1; transform: translateX(0) scale(0.94) rotate(-5deg); }
-  100% { opacity: 1; transform: translateX(0) scale(1) rotate(-4deg); }
-}
-
 .seal-name {
   font-family: var(--font-fangsong);
   font-size: 11px;
@@ -1404,7 +1514,7 @@ button {
 .postcard-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
   padding: 13px;
   border-radius: var(--radius-md);
   background: rgba(253, 247, 236, 0.9);
@@ -1467,7 +1577,6 @@ button {
   font-weight: 600;
 }
 
-/* 签名输入笔触引导线动效 */
 .brush-input-wrap {
   position: relative;
 }
@@ -1513,10 +1622,10 @@ button {
 
 .quote-chip {
   text-align: left;
-  padding: 8px 11px;
+  padding: 7px 10px;
   border-radius: 7px;
   font-family: var(--font-fangsong);
-  font-size: 12.5px;
+  font-size: 12.2px;
   line-height: 1.45;
   color: var(--ink-soft);
   background: #fffcf7;
@@ -1535,23 +1644,30 @@ button {
   width: 100%;
 }
 
+.finale-sub-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-rewind-finale,
 .btn-reset-finale {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 9px 14px;
+  gap: 5px;
+  padding: 8px 10px;
   border-radius: var(--radius-pill);
   font-family: var(--font-fangsong);
-  font-size: 13px;
-  letter-spacing: 0.08em;
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
   color: var(--ink-soft);
-  background: rgba(246, 227, 201, 0.42);
+  background: rgba(246, 227, 201, 0.48);
   border: 1px dashed rgba(184, 135, 63, 0.62);
   transition: background-color 0.2s, color 0.2s, border-color 0.2s;
 }
 
+.btn-rewind-finale:hover,
 .btn-reset-finale:hover,
 .btn-reset-finale:active {
   color: var(--vermilion-deep);
@@ -1576,7 +1692,7 @@ button {
 .toast-banner {
   position: absolute;
   left: 50%;
-  bottom: 32px;
+  bottom: 72px;
   transform: translateX(-50%);
   z-index: 60;
   padding: 8px 16px;
@@ -1590,7 +1706,7 @@ button {
 }
 
 /* ==========================================================================
-   P0/P1 原生 <dialog>：宣纸卷轴向上展开 + 柔和微暗模糊背景
+   原生 <dialog>：宣纸卷轴史话 / 手札彩蛋 / 明信片预览
    ========================================================================== */
 dialog.paper-dialog {
   padding: 0;
@@ -1602,7 +1718,6 @@ dialog.paper-dialog {
   overflow: visible;
 }
 
-/* MANDATORY: 不设置无条件 display，仅在 dialog[open] 上定义 */
 dialog.paper-dialog[open] {
   display: flex;
   flex-direction: column;
@@ -1612,7 +1727,6 @@ dialog:modal {
   overscroll-behavior: contain;
 }
 
-/* P0 背景轻模糊 + 仅微暗，保留纸雕山河可见性 */
 dialog::backdrop {
   background: rgba(34, 24, 18, 0.28);
   backdrop-filter: blur(5px);
@@ -1621,7 +1735,6 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
-/* 卷轴上下檀木烫金横棍 */
 .scroll-roller {
   display: flex;
   align-items: center;
@@ -1648,7 +1761,6 @@ dialog::backdrop {
   border: 1px solid rgba(255, 243, 212, 0.65);
 }
 
-/* 卷轴向上渐进展开动画 */
 @media (prefers-reduced-motion: no-preference) {
   dialog.scroll-dialog[open] .dialog-sheet {
     animation: scrollUnroll 0.44s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
@@ -1754,7 +1866,6 @@ dialog::backdrop {
   background: linear-gradient(90deg, var(--gold), rgba(184, 135, 63, 0.15));
 }
 
-/* P1 仿古竖排史料笺纸容器（左右可轻滑，清晰优雅） */
 .dialog-story-scroll {
   padding: 10px 12px;
   border-radius: 6px;
@@ -1804,7 +1915,6 @@ dialog::backdrop {
   color: var(--vermilion-deep);
 }
 
-/* P1 雕版印刷风问答区 */
 .quiz-box {
   margin-top: 10px;
   padding-top: 10px;
@@ -1885,9 +1995,6 @@ dialog::backdrop {
   letter-spacing: 0.1em;
 }
 
-/* ==========================================================================
-   P2 探索彩蛋手札卡片
-   ========================================================================== */
 .easter-letter-card {
   padding: 18px 20px;
   border-radius: 6px;
@@ -1945,9 +2052,6 @@ dialog::backdrop {
   justify-content: center;
 }
 
-/* ==========================================================================
-   明信片预览弹窗 + P1 金色长按保存浮动指引
-   ========================================================================== */
 .postcard-modal-title {
   margin: 0;
   font-family: var(--font-kai);

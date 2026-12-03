@@ -2,18 +2,19 @@
   'use strict';
 
   /* ========================================================================
-     1. 五重山河历史数据（关键数据朱砂高亮）与寻史手札彩蛋
+     1. 五重山河历史数据与寻史手札彩蛋
      ======================================================================== */
   const STATIONS = [
     {
       index: 0,
       num: '壹',
       seal: '启',
-      sealType: 'yin', // 阴刻白字
+      sealType: 'yin',
       title: '星火启程',
       era: '1934年10月',
       place: '江西瑞金 · 于都河',
       hudText: '壹 · 瑞金启程（1934）',
+      barText: '01 / 瑞金 · 星火启程',
       beaconLitLabel: '已点亮 · 启字印',
       storyHtml:
         '<strong class="hist-key">1934年10月</strong>中旬，中央红军主力<strong class="hist-key">8.6万余人</strong>从江西于都河畔集结出发，踏上战略转移征程。当地百姓拆下自家门板、床板架起浮桥，提灯在寒风中送别子弟兵，点亮了长征最初的微光。',
@@ -34,11 +35,12 @@
       index: 1,
       num: '贰',
       seal: '明',
-      sealType: 'yang', // 阳刻红字
+      sealType: 'yang',
       title: '转折之光',
       era: '1935年1月',
       place: '贵州遵义 · 琵琶桥畔',
       hudText: '贰 · 遵义转折（1935）',
+      barText: '02 / 遵义 · 转折之光',
       beaconLitLabel: '已点亮 · 明字印',
       storyHtml:
         '<strong class="hist-key">1935年1月15日至17日</strong>，中共中央在遵义老城这座二层砖木拱廊小楼召开政治局扩大会议。会议在最危急关头挽救了党、挽救了红军、挽救了中国革命，成为生死攸关的<strong class="hist-key">伟大转折点</strong>。',
@@ -64,6 +66,7 @@
       era: '1935年5月',
       place: '四川泸定 · 大渡河',
       hudText: '叁 · 飞夺泸定（1935）',
+      barText: '03 / 泸定 · 铁索飞渡',
       beaconLitLabel: '已点亮 · 勇字印',
       storyHtml:
         '<strong class="hist-key">1935年5月29日</strong>，红四团冒雨强行军一昼夜奔袭<strong class="hist-key">240华里</strong>抵达泸定桥。面对仅剩<strong class="hist-key">十三根</strong>光铁索的绝险，<strong class="hist-key">22名勇士</strong>攀援铁索冒火冲锋，一举夺桥开辟北上通道。',
@@ -89,6 +92,7 @@
       era: '1935年6月—8月',
       place: '四川夹金山 · 松潘草地',
       hudText: '肆 · 雪岭丹心（1935）',
+      barText: '04 / 夹金山 · 雪岭丹心',
       beaconLitLabel: '已点亮 · 坚字印',
       storyHtml:
         '身穿单薄衣衫的红军迎着风雪翻越海拔<strong class="hist-key">4000多米</strong>的夹金山，又在泥潭遍布的茫茫草地艰难跋涉。凭着钢铁信念与彼此搀扶的战友情，革命火种在<strong class="hist-key">极寒绝境</strong>中生生不息、愈烧愈旺。',
@@ -114,6 +118,7 @@
       era: '1936年10月',
       place: '甘肃会宁 · 会师楼',
       hudText: '伍 · 会宁会师（1936）',
+      barText: '05 / 会宁 · 三军会师',
       beaconLitLabel: '已点亮 · 汇字印',
       storyHtml:
         '<strong class="hist-key">1936年10月</strong>，红一、红二、红四方面军在甘肃会宁及宁夏将台堡胜利会师，为<strong class="hist-key">两万五千里</strong>长征画上壮丽句号。如今恰逢胜利<strong class="hist-key">90周年</strong>，长征精神在新时代青年手中接续奔涌。',
@@ -145,6 +150,12 @@
     '序卷 · 1936—2026',
     ...STATIONS.map((s) => s.hudText),
     '终章 · 文创明信片'
+  ];
+
+  const BAR_LABELS = [
+    '纸雕长征卷 · 五景漫游',
+    ...STATIONS.map((s) => s.barText),
+    '终章 · 薪火传卷'
   ];
 
   /* ========================================================================
@@ -179,8 +190,7 @@
     }
   }
 
-  let currentPage = 0;
-  let isTransitioning = false;
+  let activeChapter = 0;
   let activeStationIndex = 0;
   let selectedSceneId = 5;
   let selectedQuote = '走好新时代的长征路，青春与山河同行。';
@@ -190,7 +200,7 @@
   let currentPostcardBlobUrl = null;
 
   /* ========================================================================
-     3. 独立音效体系：柔和古琴五声氛围循环 + 独立交互音效（零外链依赖）
+     3. 独立音效体系：古琴五声氛围循环 + 交互音效
      ======================================================================== */
   function ensureAudio() {
     if (!audioCtx) {
@@ -223,7 +233,6 @@
     }
   }
 
-  // 独立交互音效（不受背景音开关静默，仅在用户手势触发）
   const sfx = {
     pageTurn() {
       playPluck(392.0, 0.28, 0.03, 0);
@@ -239,7 +248,6 @@
     }
   };
 
-  // 古琴泛音五声氛围乐句（音量轻柔约30%体感）
   const BGM_PHRASE = [
     [261.63, 0], [329.63, 0.9], [392.0, 1.8], [523.25, 2.7],
     [440.0, 3.8], [392.0, 4.7], [329.63, 5.7], [293.66, 6.7]
@@ -272,9 +280,20 @@
      ======================================================================== */
   const scrollLoader = document.getElementById('scrollLoader');
   const h5Stage = document.getElementById('h5Stage');
+  const journeyScroller = document.getElementById('journeyScroller');
+  const journeyCanvas = document.getElementById('journeyCanvas');
+  const journeyCtx = journeyCanvas.getContext('2d', { alpha: false });
+  const canvasParallaxWrap = document.getElementById('canvasParallaxWrap');
   const sparkDustLayer = document.getElementById('sparkDustLayer');
-  const scrollBook = document.getElementById('scrollBook');
-  const pages = Array.from(document.querySelectorAll('.page'));
+  const overlays = Array.from(document.querySelectorAll('.scene-overlay'));
+  const finaleOverlay = document.getElementById('finaleOverlay');
+  const finaleScrollInner = document.getElementById('finaleScrollInner');
+
+  const journeyBar = document.getElementById('journeyBar');
+  const journeyBarTitle = document.getElementById('journeyBarTitle');
+  const journeyBarStatus = document.getElementById('journeyBarStatus');
+  const journeyBarFill = document.getElementById('journeyBarFill');
+
   const sideRail = document.getElementById('sideRail');
   const railDots = Array.from(document.querySelectorAll('.rail-dot'));
   const railCompleteTag = document.getElementById('railCompleteTag');
@@ -283,6 +302,7 @@
   const hudSparkCount = document.getElementById('hudSparkCount');
   const hudResetBtn = document.getElementById('hudResetBtn');
   const desktopProgressText = document.getElementById('desktopProgressText');
+  const desktopJourneyPct = document.getElementById('desktopJourneyPct');
   const bgmToggleBtn = document.getElementById('bgmToggleBtn');
   const startJourneyBtn = document.getElementById('startJourneyBtn');
   const relayNumberDisplay = document.getElementById('relayNumberDisplay');
@@ -290,7 +310,7 @@
   const sealSlots = Array.from(document.querySelectorAll('.seal-slot'));
   const toastBanner = document.getElementById('toastBanner');
 
-  // 弹窗 1：宣纸卷轴史话
+  // 弹窗
   const stationDialog = document.getElementById('stationDialog');
   const dialogEra = document.getElementById('dialogEra');
   const dialogTitle = document.getElementById('dialogTitle');
@@ -304,13 +324,11 @@
   const quizFeedback = document.getElementById('quizFeedback');
   const dialogNextBtn = document.getElementById('dialogNextBtn');
 
-  // 弹窗 2：历史手札彩蛋
   const easterDialog = document.getElementById('easterDialog');
   const easterTitle = document.getElementById('easterTitle');
   const easterExcerpt = document.getElementById('easterExcerpt');
   const easterSource = document.getElementById('easterSource');
 
-  // 弹窗 3：实体文创明信片
   const postcardForm = document.getElementById('postcardForm');
   const sceneThumbs = Array.from(document.querySelectorAll('.scene-thumb'));
   const quoteChips = Array.from(document.querySelectorAll('.quote-chip'));
@@ -332,116 +350,459 @@
   }
 
   /* ========================================================================
-     5. P0 画轴展开翻屏引擎（支持触摸滑屏、滚轮、键盘、按钮直达）
+     5. 241 帧立体纸雕序列帧 3 级渐进加载器（首屏瞬开 + 滚到哪优先加载哪）
      ======================================================================== */
-  function goToPage(targetIdx, { silent = false } = {}) {
-    const nextIdx = Math.max(0, Math.min(pages.length - 1, targetIdx));
-    if (nextIdx === currentPage || isTransitioning) return;
+  const TOTAL_FRAMES = 241; // f000.webp .. f240.webp
+  const STEPS_PER_CLIP = 48;
+  const frameCache = new Array(TOTAL_FRAMES).fill(null);
+  const frameState = new Uint8Array(TOTAL_FRAMES); // 0=idle, 1=loading, 2=ready, 3=error
+  let loadedFrameCount = 0;
+  let activeRequests = 0;
+  const MAX_CONCURRENCY = 6;
+  let lastDrawnFrame = -1;
+  let targetProgress = 0;
+  let displayProgress = 0;
+  let currentFrameFloat = 0;
+  let rafId = null;
+  let autoGlideAnim = null;
 
-    isTransitioning = true;
-    currentPage = nextIdx;
-
-    pages.forEach((p, idx) => {
-      p.classList.toggle('is-active', idx === currentPage);
-      p.classList.toggle('is-past', idx < currentPage);
-    });
-
-    hudChapterText.textContent = PAGE_LABELS[currentPage] || PAGE_LABELS[0];
-    if (hudResetBtn) hudResetBtn.hidden = state.lit.filter(Boolean).length === 0 && currentPage === 0;
-    railDots.forEach((dot, i) => dot.classList.toggle('is-active', i === currentPage));
-    desktopNavBtns.forEach((btn, i) => btn.classList.toggle('is-active', i === currentPage));
-
-    if (!silent) sfx.pageTurn();
-
-    setTimeout(() => {
-      isTransitioning = false;
-    }, 520);
+  function frameUrl(idx) {
+    return `assets/frames/f${String(idx).padStart(3, '0')}.webp`;
   }
 
-  // 触摸上下滑屏手势（终屏内部若可滚动则优先内部滚动）
-  let touchStartY = 0;
-  let touchStartX = 0;
-  scrollBook.addEventListener(
-    'touchstart',
-    (e) => {
-      if (e.touches.length !== 1) return;
-      touchStartY = e.touches[0].clientY;
-      touchStartX = e.touches[0].clientX;
-    },
-    { passive: true }
-  );
+  function requestFrame(idx, onReady) {
+    if (idx < 0 || idx >= TOTAL_FRAMES) return;
+    if (frameState[idx] === 2) {
+      if (onReady) onReady();
+      return;
+    }
+    if (frameState[idx] === 1) return;
+    frameState[idx] = 1;
+    activeRequests++;
 
-  scrollBook.addEventListener(
-    'touchend',
-    (e) => {
-      if (stationDialog.open || postcardDialog.open || easterDialog.open) return;
-      const dy = e.changedTouches[0].clientY - touchStartY;
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      if (Math.abs(dy) < 42 || Math.abs(dy) < Math.abs(dx)) return;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      frameCache[idx] = img;
+      frameState[idx] = 2;
+      loadedFrameCount++;
+      activeRequests--;
+      if (onReady) onReady();
+      if (Math.abs(idx - currentFrameFloat) < 1.5) {
+        drawFrameToCanvas(Math.round(currentFrameFloat), true);
+      }
+      pumpPreloader();
+    };
+    img.onerror = () => {
+      frameState[idx] = 3;
+      activeRequests--;
+      pumpPreloader();
+    };
+    img.src = frameUrl(idx);
+  }
 
-      // 终屏表单区向下拉到顶时允许滑回第五站
-      if (currentPage === pages.length - 1) {
-        const inner = pages[currentPage].querySelector('.finale-scroll-inner');
-        if (dy > 42 && inner && inner.scrollTop <= 4) {
-          goToPage(currentPage - 1);
+  function pumpPreloader() {
+    if (loadedFrameCount >= TOTAL_FRAMES) return;
+    const center = Math.round(currentFrameFloat);
+    while (activeRequests < MAX_CONCURRENCY) {
+      let pick = -1;
+      // 1. 优先保证 6 张定格关键帧就绪
+      const keys = [0, 48, 96, 144, 192, 240];
+      for (let i = 0; i < keys.length; i++) {
+        if (frameState[keys[i]] === 0) {
+          pick = keys[i];
+          break;
         }
-        return;
+      }
+      // 2. 优先加载当前镜头周围 ±30 帧（向前优先）
+      if (pick === -1) {
+        for (let d = 0; d <= 36; d++) {
+          const fwd = center + d;
+          if (fwd < TOTAL_FRAMES && frameState[fwd] === 0) {
+            pick = fwd;
+            break;
+          }
+          const bwd = center - d;
+          if (bwd >= 0 && frameState[bwd] === 0) {
+            pick = bwd;
+            break;
+          }
+        }
+      }
+      // 3. 后台静默补齐剩余所有帧
+      if (pick === -1) {
+        for (let i = 0; i < TOTAL_FRAMES; i++) {
+          if (frameState[i] === 0) {
+            pick = i;
+            break;
+          }
+        }
+      }
+      if (pick === -1) break;
+      requestFrame(pick);
+    }
+  }
+
+  // 初始化后在底部启动预加载
+
+  /* ========================================================================
+     6. 60fps Canvas 渲染 + 滚动进度映射（带景点驻留缓停窗）
+     ======================================================================== */
+  // 进度 p ∈ [0, 6] 的 7 个停靠目标点（点击按钮或键盘直达的精准落点）
+  const STOP_TARGETS = [0.0, 1.15, 2.15, 3.15, 4.15, 5.18, 6.0];
+
+  // 每段镜头飞行与景点驻留区间（p ∈ [0, 6] -> 帧号 f ∈ [0, 240]）
+  const SEGMENTS = [
+    // [flightStartP, flightEndP, startFrame, endFrame]
+    [0.16, 0.96, 0, 48],     // 封面 -> 瑞金
+    [1.34, 1.96, 48, 96],    // 瑞金 -> 遵义
+    [2.34, 2.96, 96, 144],   // 遵义 -> 泸定
+    [3.34, 3.96, 144, 192],  // 泸定 -> 雪山
+    [4.34, 4.96, 192, 240]   // 雪山 -> 会宁
+  ];
+
+  // 各浮层可见窗口 [fadeInStart, fullStart, fullEnd, fadeOutEnd]
+  const OVERLAY_WINDOWS = [
+    [-1, 0.0, 0.14, 0.34],    // 0: 封面
+    [0.82, 0.96, 1.32, 1.48], // 1: 瑞金
+    [1.82, 1.96, 2.32, 2.48], // 2: 遵义
+    [2.82, 2.96, 3.32, 3.48], // 3: 泸定
+    [3.82, 3.96, 4.32, 4.48], // 4: 雪山
+    [4.82, 4.96, 5.38, 5.56]  // 5: 会宁
+  ];
+
+  function smoothstep(t) {
+    const c = Math.max(0, Math.min(1, t));
+    return c * c * (3 - 2 * c);
+  }
+
+  function progressToFrame(p) {
+    if (p <= SEGMENTS[0][0]) return 0;
+    for (let i = 0; i < SEGMENTS.length; i++) {
+      const [sP, eP, sF, eF] = SEGMENTS[i];
+      if (p < sP) return sF;
+      if (p <= eP) {
+        const t = (p - sP) / (eP - sP);
+        // 轻微缓入缓出，让起飞与停稳更像电影轨道镜头
+        const eased = t * 0.62 + smoothstep(t) * 0.38;
+        return sF + eased * (eF - sF);
+      }
+    }
+    return TOTAL_FRAMES - 1;
+  }
+
+  function findNearestLoaded(targetIdx) {
+    if (frameState[targetIdx] === 2) return targetIdx;
+    for (let d = 1; d < TOTAL_FRAMES; d++) {
+      if (targetIdx - d >= 0 && frameState[targetIdx - d] === 2) return targetIdx - d;
+      if (targetIdx + d < TOTAL_FRAMES && frameState[targetIdx + d] === 2) return targetIdx + d;
+    }
+    return -1;
+  }
+
+  let canvasW = 0;
+  let canvasH = 0;
+
+  function resizeCanvas() {
+    const rect = canvasParallaxWrap.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvasW = Math.max(1, Math.round(rect.width * dpr));
+    canvasH = Math.max(1, Math.round(rect.height * dpr));
+    if (journeyCanvas.width !== canvasW || journeyCanvas.height !== canvasH) {
+      journeyCanvas.width = canvasW;
+      journeyCanvas.height = canvasH;
+      lastDrawnFrame = -1;
+      drawFrameToCanvas(Math.round(currentFrameFloat), true);
+    }
+  }
+
+  function drawFrameToCanvas(targetIdx, force = false) {
+    const clamped = Math.max(0, Math.min(TOTAL_FRAMES - 1, targetIdx));
+    const drawIdx = findNearestLoaded(clamped);
+    if (drawIdx === -1) return;
+    if (!force && drawIdx === lastDrawnFrame) return;
+
+    const img = frameCache[drawIdx];
+    if (!img || !canvasW || !canvasH) return;
+
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const scale = Math.max(canvasW / iw, canvasH / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = (canvasW - dw) * 0.5;
+    const dy = (canvasH - dh) * 0.5;
+
+    journeyCtx.drawImage(img, dx, dy, dw, dh);
+    lastDrawnFrame = drawIdx;
+  }
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function getMaxScroll() {
+    return Math.max(1, journeyScroller.scrollHeight - journeyScroller.clientHeight);
+  }
+
+  function getScrollProgress() {
+    return Math.max(0, Math.min(6, (journeyScroller.scrollTop / getMaxScroll()) * 6));
+  }
+
+  function computeChapterFromProgress(p) {
+    if (p < 0.56) return 0;
+    if (p < 1.62) return 1;
+    if (p < 2.62) return 2;
+    if (p < 3.62) return 3;
+    if (p < 4.62) return 4;
+    if (p < 5.58) return 5;
+    return 6;
+  }
+
+  function updateVisuals(p) {
+    currentFrameFloat = progressToFrame(p);
+    drawFrameToCanvas(Math.round(currentFrameFloat), false);
+
+    // 动态更新当前章节高亮与顶部 HUD
+    const ch = computeChapterFromProgress(p);
+    if (ch !== activeChapter) {
+      activeChapter = ch;
+      hudChapterText.textContent = PAGE_LABELS[ch] || PAGE_LABELS[0];
+      journeyBarTitle.textContent = BAR_LABELS[ch] || BAR_LABELS[0];
+      railDots.forEach((dot, i) => dot.classList.toggle('is-active', i === ch));
+      desktopNavBtns.forEach((btn, i) => btn.classList.toggle('is-active', i === ch));
+      if (hudResetBtn) {
+        hudResetBtn.hidden = state.lit.filter(Boolean).length === 0 && ch === 0 && p < 0.1;
+      }
+    } else if (hudResetBtn && p > 0.18 && hudResetBtn.hidden) {
+      hudResetBtn.hidden = false;
+    }
+
+    // 底部极简红金进度条 & 电脑端百分比
+    const pct = Math.max(0, Math.min(100, (p / 6) * 100));
+    journeyBarFill.style.width = `${pct.toFixed(2)}%`;
+    if (desktopJourneyPct) desktopJourneyPct.textContent = `${Math.round(pct)}%`;
+
+    const isFlying =
+      (p > 0.24 && p < 0.88) ||
+      (p > 1.38 && p < 1.88) ||
+      (p > 2.38 && p < 2.88) ||
+      (p > 3.38 && p < 3.88) ||
+      (p > 4.38 && p < 4.88);
+    if (journeyBarStatus) {
+      const litN = state.lit.filter(Boolean).length;
+      if (isFlying) {
+        journeyBarStatus.textContent = '镜头穿梭中…';
+      } else if (ch === 0) {
+        journeyBarStatus.textContent = '上下滑动探索';
+      } else {
+        journeyBarStatus.textContent = `已集 ${litN}/5 印`;
+      }
+    }
+
+    // 控制封面与 5 站文字浮层平滑显隐（镜头飞行中完全清空，画面全屏沉浸）
+    for (let i = 0; i < OVERLAY_WINDOWS.length; i++) {
+      const el = overlays[i];
+      if (!el) continue;
+      const [inStart, fullStart, fullEnd, outEnd] = OVERLAY_WINDOWS[i];
+      let alpha = 0;
+      let shiftY = 0;
+
+      if (p >= fullStart && p <= fullEnd) {
+        alpha = 1;
+        shiftY = 0;
+      } else if (p > inStart && p < fullStart) {
+        const t = smoothstep((p - inStart) / (fullStart - inStart));
+        alpha = t;
+        shiftY = (1 - t) * 18;
+      } else if (p > fullEnd && p < outEnd) {
+        const t = smoothstep((p - fullEnd) / (outEnd - fullEnd));
+        alpha = 1 - t;
+        shiftY = -t * 18;
       }
 
-      if (dy < -42) goToPage(currentPage + 1);
-      else if (dy > 42) goToPage(currentPage - 1);
+      if (alpha > 0.015) {
+        el.style.opacity = alpha.toFixed(3);
+        el.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0)`;
+        el.style.visibility = 'visible';
+        el.classList.toggle('is-interactive', alpha > 0.45);
+      } else {
+        el.style.opacity = '0';
+        el.style.visibility = 'hidden';
+        el.classList.remove('is-interactive');
+      }
+    }
+
+    // 终章幕布从底部平滑升起（p ∈ [5.48, 5.95]）
+    const finaleT = smoothstep((p - 5.48) / 0.44);
+    if (finaleT > 0.01) {
+      finaleOverlay.style.opacity = finaleT.toFixed(3);
+      finaleOverlay.style.transform = `translate3d(0, ${((1 - finaleT) * 56).toFixed(1)}px, 0)`;
+      finaleOverlay.style.visibility = 'visible';
+      finaleOverlay.classList.toggle('is-interactive', finaleT > 0.72);
+    } else {
+      finaleOverlay.style.opacity = '0';
+      finaleOverlay.style.visibility = 'hidden';
+      finaleOverlay.classList.remove('is-interactive');
+    }
+
+    journeyBar.classList.toggle('is-hidden', finaleT > 0.4);
+  }
+
+  function startLoop() {
+    if (rafId !== null) return;
+    const tick = () => {
+      const diff = targetProgress - displayProgress;
+      if (Math.abs(diff) < 0.0006 || prefersReducedMotion) {
+        displayProgress = targetProgress;
+        updateVisuals(displayProgress);
+        rafId = null;
+        return;
+      }
+      displayProgress += diff * 0.16;
+      updateVisuals(displayProgress);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function cancelAutoGlide() {
+    if (autoGlideAnim !== null) {
+      cancelAnimationFrame(autoGlideAnim);
+      autoGlideAnim = null;
+    }
+  }
+
+  // 平滑镜头飞跃到指定章节（点击按钮/导航时触发真实 3D 穿越动画！）
+  function glideToChapter(chapterIdx, { silent = false, instant = false } = {}) {
+    const idx = Math.max(0, Math.min(STOP_TARGETS.length - 1, chapterIdx));
+    const goalP = STOP_TARGETS[idx];
+    const maxS = getMaxScroll();
+    const targetTop = (goalP / 6) * maxS;
+
+    cancelAutoGlide();
+    if (!silent) sfx.pageTurn();
+
+    if (instant || prefersReducedMotion) {
+      journeyScroller.scrollTop = targetTop;
+      targetProgress = goalP;
+      displayProgress = goalP;
+      updateVisuals(goalP);
+      pumpPreloader();
+      return;
+    }
+
+    const startTop = journeyScroller.scrollTop;
+    const dist = targetTop - startTop;
+    if (Math.abs(dist) < 2) return;
+
+    const chaptersSpan = Math.abs(goalP - targetProgress);
+    const duration = Math.min(2600, Math.max(780, chaptersSpan * 980));
+    const startTime = performance.now();
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / duration);
+      // 三次缓入缓出，飞行平滑优雅
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      journeyScroller.scrollTop = startTop + dist * ease;
+      targetProgress = getScrollProgress();
+      startLoop();
+      if (t < 1) {
+        autoGlideAnim = requestAnimationFrame(step);
+      } else {
+        autoGlideAnim = null;
+        pumpPreloader();
+      }
+    };
+    autoGlideAnim = requestAnimationFrame(step);
+  }
+
+  // 监听原生滚动（手机手指上下滑 / 电脑滚轮）
+  journeyScroller.addEventListener(
+    'scroll',
+    () => {
+      targetProgress = getScrollProgress();
+      startLoop();
+      pumpPreloader();
     },
     { passive: true }
   );
 
-  // 电脑端鼠标滚轮平滑切页
-  let wheelLock = false;
-  scrollBook.addEventListener(
+  // 用户手动触摸或滚轮介入时立刻打断自动飞跃，把控制权还给指尖
+  journeyScroller.addEventListener('touchstart', cancelAutoGlide, { passive: true });
+  journeyScroller.addEventListener('wheel', cancelAutoGlide, { passive: true });
+
+  // 电脑端便利优化：鼠标在展览台任意空白处滚动滚轮，同样丝滑驱动右侧手机画卷！
+  window.addEventListener(
     'wheel',
     (e) => {
       if (stationDialog.open || postcardDialog.open || easterDialog.open) return;
-      if (currentPage === pages.length - 1) {
-        const inner = pages[currentPage].querySelector('.finale-scroll-inner');
-        if (e.deltaY > 0) return;
-        if (inner && inner.scrollTop > 4) return;
+      // 如果鼠标在终章表单内且表单本身在滚，优先内部滚；滚到顶继续上滚时平滑回溯到会宁站
+      if (finaleOverlay.classList.contains('is-interactive') && finaleOverlay.contains(e.target)) {
+        if (e.deltaY < 0 && finaleScrollInner.scrollTop <= 2) {
+          e.preventDefault();
+          cancelAutoGlide();
+          journeyScroller.scrollTop = Math.max(0, journeyScroller.scrollTop + e.deltaY * 1.15);
+        }
+        return;
       }
-      if (Math.abs(e.deltaY) < 18 || wheelLock) return;
-      wheelLock = true;
-      if (e.deltaY > 0) goToPage(currentPage + 1);
-      else goToPage(currentPage - 1);
-      setTimeout(() => {
-        wheelLock = false;
-      }, 650);
+      if (!journeyScroller.contains(e.target)) {
+        cancelAutoGlide();
+        journeyScroller.scrollTop = Math.max(
+          0,
+          Math.min(getMaxScroll(), journeyScroller.scrollTop + e.deltaY * 1.05)
+        );
+      }
+    },
+    { passive: false }
+  );
+
+  // 手机端终章表单滚到顶后继续下拉，平滑回退到会宁纸雕场景
+  let finaleTouchY = 0;
+  finaleScrollInner.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length === 1) finaleTouchY = e.touches[0].clientY;
+    },
+    { passive: true }
+  );
+  finaleScrollInner.addEventListener(
+    'touchend',
+    (e) => {
+      if (!finaleOverlay.classList.contains('is-interactive')) return;
+      const dy = e.changedTouches[0].clientY - finaleTouchY;
+      if (dy > 55 && finaleScrollInner.scrollTop <= 3) {
+        glideToChapter(5);
+      }
     },
     { passive: true }
   );
 
-  // 键盘上下键翻阅
+  // 键盘上下键平滑飞跃
   document.addEventListener('keydown', (e) => {
     if (stationDialog.open || postcardDialog.open || easterDialog.open) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     if (e.key === 'ArrowDown' || e.key === 'PageDown') {
       e.preventDefault();
-      goToPage(currentPage + 1);
+      glideToChapter(activeChapter + 1);
     } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
       e.preventDefault();
-      goToPage(currentPage - 1);
+      glideToChapter(activeChapter - 1);
     }
   });
 
   // 快捷按钮绑定
   document.querySelectorAll('[data-goto]').forEach((el) => {
-    el.addEventListener('click', () => goToPage(Number(el.dataset.goto)));
+    el.addEventListener('click', () => glideToChapter(Number(el.dataset.goto)));
   });
 
   sealSlots.forEach((slot) => {
-    slot.addEventListener('click', () => goToPage(Number(slot.dataset.jumpStation) + 1));
+    slot.addEventListener('click', () => glideToChapter(Number(slot.dataset.jumpStation) + 1));
   });
 
   startJourneyBtn.addEventListener('click', () => {
     setBgm(true);
     sfx.stamp();
-    goToPage(1, { silent: true });
+    glideToChapter(1, { silent: true });
   });
 
   bgmToggleBtn.addEventListener('click', () => {
@@ -449,19 +810,14 @@
   });
 
   /* ========================================================================
-     6. P1 纸雕微视差动效（电脑端 mousemove + 移动端陀螺仪平滑降级）
+     7. 纸雕微视差动效（电脑端 mousemove + 移动端陀螺仪）
      ======================================================================== */
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!prefersReducedMotion) {
     function applyParallax(nx, ny) {
-      // nx, ny in [-1, 1]
-      const activePage = pages[currentPage];
-      if (!activePage) return;
-      const bg = activePage.querySelector('.parallax-art');
-      const front = activePage.querySelector('.parallax-front');
-      if (bg) bg.style.transform = `translate3d(${(-nx * 7).toFixed(1)}px, ${(-ny * 5).toFixed(1)}px, 0)`;
-      if (sparkDustLayer) sparkDustLayer.style.transform = `translate3d(${(nx * 11).toFixed(1)}px, ${(ny * 8).toFixed(1)}px, 0)`;
-      if (front) front.style.transform = `translate(-50%, -50%) translate3d(${(nx * 4).toFixed(1)}px, ${(ny * 3).toFixed(1)}px, 0)`;
+      canvasParallaxWrap.style.transform = `translate3d(${(-nx * 5).toFixed(1)}px, ${(-ny * 4).toFixed(1)}px, 0)`;
+      if (sparkDustLayer) {
+        sparkDustLayer.style.transform = `translate3d(${(nx * 10).toFixed(1)}px, ${(ny * 7).toFixed(1)}px, 0)`;
+      }
     }
 
     h5Stage.addEventListener('pointermove', (e) => {
@@ -483,7 +839,7 @@
   }
 
   /* ========================================================================
-     7. 星火集章状态同步 & 满5星「薪火传承」点亮庆典
+     8. 星火集章状态同步 & 一键归零恢复
      ======================================================================== */
   const DEFAULT_BEACON_LABELS = [
     '轻触展卷 · 于都渡口',
@@ -496,12 +852,15 @@
   function updateSparkUI(newlyLitIdx = -1) {
     const count = state.lit.filter(Boolean).length;
     hudSparkCount.textContent = `${count}/5`;
-    if (hudResetBtn) hudResetBtn.hidden = count === 0 && currentPage === 0;
+    if (journeyBarStatus && activeChapter > 0 && activeChapter < 6) {
+      journeyBarStatus.textContent = `已集 ${count}/5 印`;
+    }
+    if (hudResetBtn) hudResetBtn.hidden = count === 0 && activeChapter === 0 && targetProgress < 0.1;
     if (desktopProgressText) desktopProgressText.textContent = `${count} / 5 枚已盖印`;
     sealSummaryText.textContent = `已盖印 ${count} / 5 枚`;
 
     state.lit.forEach((isLit, idx) => {
-      const section = document.querySelector(`.page-station[data-station="${idx}"]`);
+      const section = document.querySelector(`.overlay-station[data-station="${idx}"]`);
       if (section) {
         section.classList.toggle('is-lit', isLit);
         const btnText = section.querySelector('.btn-station-text');
@@ -540,7 +899,6 @@
       if (sealSlots[idx]) sealSlots[idx].classList.toggle('is-lit', isLit);
     });
 
-    // P1 全部 5 星点亮后：依次闪烁并显示「薪火传承」标签
     const allLit = count === 5;
     railCompleteTag.hidden = !allLit;
     if (!allLit) sideRail.classList.remove('all-lit-celebrate');
@@ -551,19 +909,14 @@
     }
   }
 
-  // 一键归零恢复：清空五站集章与表单状态，回到序卷封面重新体验
   function resetAllExperience() {
     state.lit = [false, false, false, false, false];
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (_) {
-      /* ignore */
-    }
+    persistState();
+
     if (stationDialog.open) stationDialog.close();
     if (easterDialog.open) easterDialog.close();
     if (postcardDialog.open) postcardDialog.close();
 
-    // 恢复默认场景与寄语
     selectedSceneId = 5;
     selectedQuote = '走好新时代的长征路，青春与山河同行。';
     relayNameInput.value = '';
@@ -573,12 +926,9 @@
       b.setAttribute('aria-checked', String(isDef));
     });
     quoteChips.forEach((c, idx) => c.classList.toggle('is-selected', idx === 0));
+    finaleScrollInner.scrollTop = 0;
 
-    const finaleInner = document.querySelector('.finale-scroll-inner');
-    if (finaleInner) finaleInner.scrollTop = 0;
-
-    isTransitioning = false;
-    goToPage(0, { silent: true });
+    glideToChapter(0, { silent: true, instant: true });
     updateSparkUI(-1);
     sfx.pageTurn();
     showToast('已一键归零，欢迎重归序卷再次赏游！');
@@ -589,7 +939,7 @@
   });
 
   /* ========================================================================
-     8. P0/P1 宣纸卷轴史话卡片 + 雕版轻问答
+     9. 宣纸卷轴史话弹窗 + 雕版问答 + 长按寻史手札彩蛋
      ======================================================================== */
   function openStationModal(index) {
     activeStationIndex = index;
@@ -622,7 +972,7 @@
       quizOptions.appendChild(btn);
     });
 
-    dialogNextBtn.textContent = index < STATIONS.length - 1 ? '展开下一重山河' : '赴终章 · 定制明信片';
+    dialogNextBtn.textContent = index < STATIONS.length - 1 ? '飞赴下一重山河' : '赴终章 · 定制明信片';
     sfx.gentle();
     stationDialog.showModal();
   }
@@ -658,14 +1008,11 @@
   });
 
   dialogNextBtn.addEventListener('click', () => {
-    const targetPage = activeStationIndex + 2;
+    const targetChapter = activeStationIndex + 2;
     stationDialog.close();
-    goToPage(targetPage);
+    glideToChapter(targetChapter);
   });
 
-  /* ========================================================================
-     9. P2 探索彩蛋：长按 650ms 触发历史手札档案纸片
-     ======================================================================== */
   document.querySelectorAll('[data-easter]').forEach((trigger) => {
     const idx = Number(trigger.dataset.easter);
     let holdTimer = null;
@@ -695,7 +1042,6 @@
     trigger.addEventListener('pointerup', cancelHold);
     trigger.addEventListener('pointerleave', cancelHold);
     trigger.addEventListener('pointercancel', cancelHold);
-    // 键盘回车同样可触发彩蛋，兼顾无障碍
     trigger.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -708,7 +1054,7 @@
     });
   });
 
-  // Safari 等不支持 <dialog closedby="any"> 的轻触背景关闭回退（遵循 modern-web-guidance）
+  // Safari 轻触背景关闭 <dialog closedby="any"> 兼容回退
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     const outside = (e, dialog) => {
       const r = dialog.getBoundingClientRect();
@@ -732,8 +1078,7 @@
   });
 
   /* ========================================================================
-     10. P1 终章实体文创明信片 Canvas 1080×1920 高清合成
-         （锯齿邮票框 + 圆形纪念邮戳 + 左区竖排信笺 + 底部五枚集章小版 + 话题标签）
+     10. 终章实体文创明信片 Canvas 1080×1920 高清合成
      ======================================================================== */
   sceneThumbs.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -764,7 +1109,6 @@
     });
   }
 
-  // 绘制实体锯齿邮票路径
   function traceStampPerforation(ctx, x, y, w, h, r = 6, step = 18) {
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -790,7 +1134,6 @@
     ctx.closePath();
   }
 
-  // 绘制半透明圆形纪念邮戳（含弧形文字「长征胜利90周年」）
   function drawPostmark(ctx, cx, cy, radius) {
     ctx.save();
     ctx.translate(cx, cy);
@@ -798,7 +1141,6 @@
     ctx.strokeStyle = 'rgba(127, 28, 21, 0.56)';
     ctx.fillStyle = 'rgba(127, 28, 21, 0.58)';
 
-    // 外圈双环
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -809,7 +1151,6 @@
     ctx.arc(0, 0, radius - 10, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 中部日期横栏
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(-radius + 12, -16);
@@ -823,7 +1164,6 @@
     ctx.font = '700 20px "Songti SC", "STSong", serif';
     ctx.fillText('1936—2026', 0, 1);
 
-    // 上弧形字：长征胜利90周年
     const topChars = ['长', '征', '胜', '利', '九', '十', '周', '年'];
     ctx.font = '700 17px "KaiTi", "STKaiti", "Songti SC", serif';
     const topSpan = Math.PI * 0.72;
@@ -836,7 +1176,6 @@
       ctx.restore();
     });
 
-    // 下弧形字：吉林长春·建科
     const botChars = ['吉', '林', '建', '科', '·', '长', '春'];
     const botSpan = Math.PI * 0.56;
     const botStart = Math.PI / 2 + botSpan / 2;
@@ -848,7 +1187,6 @@
       ctx.restore();
     });
 
-    // 右侧装饰波浪邮戳线
     ctx.lineWidth = 2;
     for (let row = -1; row <= 1; row++) {
       ctx.beginPath();
@@ -864,7 +1202,6 @@
     ctx.restore();
   }
 
-  // 绘制古雅朱砂印章（支持阴刻白字 / 阳刻红字）
   function drawMiniSeal(ctx, cx, cy, size, char, isLit, type) {
     ctx.save();
     ctx.translate(cx, cy);
@@ -921,21 +1258,17 @@
     const H = 1920;
     const ctx = postcardCanvas.getContext('2d');
 
-    // 1. 宣纸底色
     ctx.fillStyle = '#f6e4ca';
     ctx.fillRect(0, 0, W, H);
 
-    // 2. 上半幅：纸雕主画卷（y: 0 ~ 1220 柔和融入下半幅实体明信片笺纸区）
     const img = await loadImage(scene.src);
     ctx.save();
     ctx.beginPath();
     ctx.rect(42, 42, W - 84, 1140);
     ctx.clip();
-    // 精准取景画卷核心纸雕层
     ctx.drawImage(img, 0, 120, img.width, img.height - 260, 42, 42, W - 84, 1140);
     ctx.restore();
 
-    // 顶部与过渡柔和宣纸渐变
     const topGrad = ctx.createLinearGradient(0, 42, 0, 360);
     topGrad.addColorStop(0, 'rgba(246, 228, 202, 0.94)');
     topGrad.addColorStop(0.65, 'rgba(246, 228, 202, 0.42)');
@@ -949,7 +1282,6 @@
     ctx.fillStyle = midGrad;
     ctx.fillRect(42, 1020, W - 84, 170);
 
-    // 3. 顶部博物馆题签标题
     ctx.textAlign = 'center';
     ctx.fillStyle = '#8c6a43';
     ctx.font = '600 26px "FangSong", "Songti SC", serif';
@@ -963,7 +1295,6 @@
     ctx.font = '600 30px "KaiTi", "STKaiti", "Songti SC", serif';
     ctx.fillText(`纸雕长征卷 · ${scene.name}（${scene.sub}）`, W / 2, 276);
 
-    // 4. 下半幅：实体明信片信笺主体（y: 1180 ~ 1790）
     const cardX = 76;
     const cardY = 1178;
     const cardW = W - 152;
@@ -975,7 +1306,6 @@
     ctx.lineWidth = 2.4;
     ctx.strokeRect(cardX, cardY, cardW, cardH);
 
-    // 实体明信片中轴细金线
     const splitX = cardX + 548;
     ctx.strokeStyle = 'rgba(184, 135, 63, 0.36)';
     ctx.lineWidth = 1.6;
@@ -984,14 +1314,12 @@
     ctx.lineTo(splitX, cardY + 464);
     ctx.stroke();
 
-    // 4A. 左半区：仿古竖排信笺（寄语自右向左竖排，淡金竖线引导）
     const colTop = cardY + 56;
     const colBottom = cardY + 382;
     const quoteParts = selectedQuote.includes('，')
       ? selectedQuote.split('，').map((s, i) => (i === 0 ? s + '，' : s))
       : [selectedQuote];
 
-    // 绘制淡金竖排信笺格线（5列）
     ctx.strokeStyle = 'rgba(184, 135, 63, 0.24)';
     ctx.lineWidth = 1.2;
     for (let c = 0; c <= 5; c++) {
@@ -1002,7 +1330,6 @@
       ctx.stroke();
     }
 
-    // 自右向左书写竖排寄语
     ctx.fillStyle = '#2b211a';
     ctx.font = '600 35px "KaiTi", "STKaiti", "Songti SC", serif';
     ctx.textAlign = 'center';
@@ -1020,7 +1347,6 @@
       });
     });
 
-    // 左侧横排毛笔题款署名与编号
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#b52d23';
@@ -1031,7 +1357,6 @@
     ctx.font = '700 32px "KaiTi", "STKaiti", "Songti SC", serif';
     ctx.fillText(`题款：${userName}`, cardX + 38, cardY + 464);
 
-    // 4B. 右半区：右上角真实锯齿邮票 + 半透明圆形纪念邮戳
     const stampW = 196;
     const stampH = 246;
     const stampX = cardX + cardW - stampW - 42;
@@ -1045,7 +1370,6 @@
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    // 邮票内嵌高清纸雕缩略图
     ctx.save();
     ctx.beginPath();
     ctx.rect(stampX + 14, stampY + 14, stampW - 28, stampH - 54);
@@ -1063,10 +1387,8 @@
     ctx.fillText('长征九秩纪念邮票', stampX + stampW / 2, stampY + stampH - 16);
     ctx.restore();
 
-    // 叠加半透明圆形纪念邮戳（轻压邮票左下角，不遮挡邮票底部文字）
     drawPostmark(ctx, stampX - 6, stampY + stampH + 14, 84);
 
-    // 右下角「薪火相传」大方印
     ctx.save();
     ctx.translate(cardX + cardW - 102, cardY + 394);
     ctx.rotate(-0.07);
@@ -1085,7 +1407,6 @@
     ctx.fillText('相传', 0, 19);
     ctx.restore();
 
-    // 4C. 底部横排「五枚集章小版」完整度证明栏
     const barY = cardY + 494;
     ctx.strokeStyle = 'rgba(184, 135, 63, 0.4)';
     ctx.lineWidth = 1.4;
@@ -1107,7 +1428,6 @@
       drawMiniSeal(ctx, sx, sy, 66, st.seal, state.lit[idx], st.sealType);
     });
 
-    // 5. 全幅双层博物馆烫金外框
     ctx.strokeStyle = 'rgba(184, 135, 63, 0.68)';
     ctx.lineWidth = 3;
     ctx.strokeRect(36, 36, W - 72, H - 72);
@@ -1115,14 +1435,12 @@
     ctx.lineWidth = 1.4;
     ctx.strokeRect(50, 50, W - 100, H - 100);
 
-    // 6. P0 朋友圈传播话题标签落款
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#735f50';
     ctx.font = '600 25px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText('#九秩山河  吉林建筑科技学院 · 第五届大学生网络文化节', W / 2, 1848);
 
-    // P2 兼容 iOS Safari / 安卓微信：优先 toBlob，兜底 toDataURL
     return new Promise((resolve) => {
       if (postcardCanvas.toBlob) {
         postcardCanvas.toBlob((blob) => {
@@ -1154,10 +1472,9 @@
     }
   });
 
-  // P1 「发送给朋友」快捷复制分享链接
   copyShareBtn.addEventListener('click', async () => {
     const shareUrl = 'https://yangqian985.github.io/jiuzhi-shanhe-h5/';
-    const shareText = `我在《九秩山河 · 纸雕长征卷》完成了第 ${state.relayNumber} 号青春接力，邀你一起点亮五重长征星火：${shareUrl}`;
+    const shareText = `我在《九秩山河 · 纸雕长征卷》完成了第 ${state.relayNumber} 号青春接力，指尖滑动一镜穿梭五重立体纸雕山河：${shareUrl}`;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(shareText);
@@ -1171,10 +1488,20 @@
   });
 
   /* ========================================================================
-     11. 初始化与首屏展卷加载退场
+     11. 初始化与自适应尺寸监听
      ======================================================================== */
   relayNumberDisplay.textContent = String(state.relayNumber).padStart(5, '0');
   updateSparkUI();
+  resizeCanvas();
+  updateVisuals(0);
+  pumpPreloader();
+
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    targetProgress = getScrollProgress();
+    displayProgress = targetProgress;
+    updateVisuals(displayProgress);
+  });
 
   const finishLoader = () => {
     document.body.classList.add('is-ready');
@@ -1182,12 +1509,11 @@
   };
 
   if (document.readyState === 'complete') {
-    setTimeout(finishLoader, prefersReducedMotion ? 50 : 620);
+    setTimeout(finishLoader, prefersReducedMotion ? 50 : 520);
   } else {
     window.addEventListener('load', () => {
-      setTimeout(finishLoader, prefersReducedMotion ? 50 : 520);
+      setTimeout(finishLoader, prefersReducedMotion ? 50 : 450);
     }, { once: true });
-    // 兜底防止慢网一直遮挡
-    setTimeout(finishLoader, 1600);
+    setTimeout(finishLoader, 1500);
   }
 })();
