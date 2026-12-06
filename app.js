@@ -213,11 +213,12 @@
   let selectedSceneId = 5;
   let selectedQuote = '走好新时代的长征路，青春与山河同行。';
   let bgmPlaying = false;
+  let userMutedBgm = false;
   let bgmTimer = null;
   let audioCtx = null;
   let noiseBuffer = null;
   let reverbNode = null;
-  let bgmNodes = null;
+  let bgmBus = null;
   let currentPostcardBlobUrl = null;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -330,8 +331,8 @@
     }
   }
 
-  // 浑厚低沉的青铜编钟 / 古琴散音泛音（用于展厅远景与集齐五印礼成）
-  function playSolemnBell(freq = 146.83, duration = 3.4, volume = 0.048, delay = 0) {
+  // 温润古琴/古筝/柔音钢琴泛音拨奏（庄严雅正，带自然木质衰减）
+  function playWarmPluck(freq = 293.66, duration = 3.2, volume = 0.06, delay = 0, targetBus = null) {
     ensureAudio();
     if (!audioCtx) return;
     try {
@@ -339,23 +340,25 @@
       const master = audioCtx.createGain();
       const lp = audioCtx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(freq * 4.2, now);
-      lp.frequency.exponentialRampToValueAtTime(freq * 1.4, now + duration * 0.85);
+      lp.frequency.setValueAtTime(Math.min(2400, freq * 5.2), now);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(260, freq * 1.35), now + duration * 0.72);
+      lp.Q.value = 0.65;
 
       master.gain.setValueAtTime(0.0001, now);
-      master.gain.linearRampToValueAtTime(volume, now + 0.045);
+      master.gain.linearRampToValueAtTime(volume, now + 0.018);
+      master.gain.exponentialRampToValueAtTime(volume * 0.34, now + duration * 0.3);
       master.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-      // 基频 + 纯五度/八度温润泛音，低沉庄严
       const partials = [
-        [1, 1.0],
-        [2, 0.26],
-        [2.996, 0.08]
+        [1, 1.0, 'sine'],
+        [2, 0.24, 'sine'],
+        [3, 0.065, 'sine'],
+        [0.5, 0.14, 'sine']
       ];
-      partials.forEach(([ratio, amp]) => {
+      partials.forEach(([ratio, amp, type]) => {
         const osc = audioCtx.createOscillator();
         const g = audioCtx.createGain();
-        osc.type = 'sine';
+        osc.type = type;
         osc.frequency.setValueAtTime(freq * ratio, now);
         g.gain.value = amp;
         osc.connect(g);
@@ -364,114 +367,135 @@
         osc.stop(now + duration + 0.08);
       });
 
+      const dest = targetBus || audioCtx.destination;
       lp.connect(master);
-      master.connect(audioCtx.destination);
-      if (reverbNode) master.connect(reverbNode);
+      master.connect(dest);
+      if (reverbNode && !targetBus) master.connect(reverbNode);
     } catch (_) {
       /* ignore */
     }
   }
 
-  const sfx = {
-    pageTurn() {
-      // 翻页/穿梭：柔和宣纸舒展拂风声，克制无电子音
-      playPaperBrush(0.42, 0.075, 520, 220);
-    },
-    stamp() {
-      // 盖下朱砂篆印：厚重实木落纸闷响
-      playSealThud();
-    },
-    gentle() {
-      // 展开史话/轻选：极轻纸张触碰声
-      playPaperBrush(0.16, 0.04, 460, 260);
-    },
-    complete() {
-      // 集齐五枚篆印：一声浑厚悠远的青铜编钟共鸣（D3 + A2 和声）
-      playSolemnBell(110.0, 4.2, 0.055, 0);
-      playSolemnBell(146.83, 4.6, 0.048, 0.28);
-    }
-  };
-
-  // 展厅远景低音散音序列（D 羽调式低音区，每 7 秒仅响一声，庄严克制）
-  const BGM_ACCENT_NOTES = [146.83, 110.0, 130.81, 146.83, 174.61, 130.81, 110.0, 98.0];
-  let bgmNoteIdx = 0;
-
-  function startBgmDrone() {
+  // 确保背景音乐独立总线（支持丝滑渐入渐出与一键秒静音）
+  function ensureBgmBus() {
     ensureAudio();
-    if (!audioCtx || bgmNodes) return;
+    if (!audioCtx) return null;
+    if (!bgmBus) {
+      bgmBus = audioCtx.createGain();
+      bgmBus.gain.value = 0.0001;
+      bgmBus.connect(audioCtx.destination);
+      if (reverbNode) bgmBus.connect(reverbNode);
+    }
+    return bgmBus;
+  }
+
+  // 宏阔温暖的展厅弦乐铺底和弦（纯正弦+柔三角波，无锯齿波杂音）
+  function playHallChord(freqs, duration = 5.4, volume = 0.1) {
+    const bus = ensureBgmBus();
+    if (!audioCtx || !bus) return;
     try {
       const now = audioCtx.currentTime;
       const master = audioCtx.createGain();
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(780, now);
+      lp.Q.value = 0.55;
+
       master.gain.setValueAtTime(0.0001, now);
-      master.gain.linearRampToValueAtTime(0.042, now + 2.2);
+      master.gain.linearRampToValueAtTime(volume, now + 1.35);
+      master.gain.setValueAtTime(volume, now + duration - 1.65);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(290, now);
-      filter.Q.value = 0.7;
-
-      // 缓慢呼吸感滤波器 LFO（约 14 秒一呼一吸）
-      const lfo = audioCtx.createOscillator();
-      const lfoGain = audioCtx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.value = 0.072;
-      lfoGain.gain.value = 95;
-      lfo.connect(lfoGain);
-      lfoGain.connect(filter.frequency);
-      lfo.start(now);
-
-      // 低音大提琴空五度铺底（D2 + 微微失谐 D2 + A2 + D3），庄重厚实
-      const voices = [
-        [73.42, 'sawtooth', 0.32],
-        [73.78, 'triangle', 0.36],
-        [110.0, 'triangle', 0.24],
-        [146.55, 'sine', 0.16]
-      ];
-      const oscs = voices.map(([freq, type, vol]) => {
-        const o = audioCtx.createOscillator();
+      const perVoice = 1 / Math.max(1, freqs.length);
+      freqs.forEach((f, idx) => {
+        const osc = audioCtx.createOscillator();
         const g = audioCtx.createGain();
-        o.type = type;
-        o.frequency.setValueAtTime(freq, now);
-        g.gain.value = vol;
-        o.connect(g);
-        g.connect(filter);
-        o.start(now);
-        return o;
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, now);
+        g.gain.value = idx === 0 ? perVoice * 0.85 : perVoice * 1.0;
+        osc.connect(g);
+        g.connect(lp);
+        osc.start(now);
+        osc.stop(now + duration + 0.15);
       });
 
-      filter.connect(master);
-      master.connect(audioCtx.destination);
-      if (reverbNode) master.connect(reverbNode);
-
-      bgmNodes = { master, oscs, lfo };
+      lp.connect(master);
+      master.connect(bus);
     } catch (_) {
       /* ignore */
     }
   }
 
-  function stopBgmDrone() {
-    if (!bgmNodes || !audioCtx) return;
-    const { master, oscs, lfo } = bgmNodes;
-    bgmNodes = null;
-    try {
-      const now = audioCtx.currentTime;
-      master.gain.cancelScheduledValues(now);
-      master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
-      setTimeout(() => {
-        oscs.forEach((o) => { try { o.stop(); } catch (_) {} });
-        try { lfo.stop(); } catch (_) {}
-      }, 1250);
-    } catch (_) {
-      /* ignore */
-    }
-  }
+  let turnStep = 0;
+  const TURN_NOTES = [293.66, 329.63, 369.99, 440.0, 293.66];
 
-  function playBgmAccent() {
+  const sfx = {
+    pageTurn() {
+      playPaperBrush(0.32, 0.042, 420, 190);
+      const note = TURN_NOTES[turnStep % TURN_NOTES.length];
+      turnStep += 1;
+      playWarmPluck(note * 0.5, 2.0, 0.032, 0.04);
+    },
+    flapUp() {
+      playPaperBrush(0.2, 0.032, 420, 210);
+    },
+    flapDown() {
+      playPaperBrush(0.16, 0.022, 320, 175);
+    },
+    stamp() {
+      playSealThud();
+      playWarmPluck(293.66, 2.6, 0.04, 0.06);
+    },
+    gentle() {
+      playPaperBrush(0.14, 0.024, 380, 220);
+    },
+    complete() {
+      playWarmPluck(146.83, 4.4, 0.056, 0);
+      playWarmPluck(220.0, 4.4, 0.05, 0.22);
+      playWarmPluck(293.66, 4.6, 0.054, 0.44);
+      playWarmPluck(369.99, 4.8, 0.048, 0.68);
+    }
+  };
+
+  // D 宫调式持续流淌的东方山水展厅配乐（弦乐和弦铺底 + 古筝分解琶音 + 庄严抒情主旋律）
+  // 8 个小节循环，每小节 4 拍（每拍 0.72 秒 ≈ 83 BPM，舒缓大气不急促）
+  const BGM_BARS = [
+    { chord: [146.83, 220.0, 293.66, 369.99], arp: [146.83, 220.0, 293.66, 369.99], mel: [293.66, null, 369.99, 440.0] },
+    { chord: [123.47, 185.0, 246.94, 369.99], arp: [123.47, 185.0, 246.94, 369.99], mel: [493.88, null, 440.0, 369.99] },
+    { chord: [196.0, 246.94, 293.66, 369.99], arp: [196.0, 246.94, 293.66, 369.99], mel: [329.63, null, 293.66, 246.94] },
+    { chord: [110.0, 220.0, 293.66, 329.63],  arp: [110.0, 164.81, 220.0, 329.63], mel: [293.66, null, 220.0, null] },
+    { chord: [146.83, 220.0, 293.66, 440.0],  arp: [146.83, 220.0, 293.66, 440.0],  mel: [329.63, 369.99, 440.0, null] },
+    { chord: [196.0, 246.94, 369.99, 440.0],  arp: [196.0, 246.94, 293.66, 440.0],  mel: [587.33, null, 493.88, 440.0] },
+    { chord: [164.81, 246.94, 293.66, 369.99],arp: [164.81, 220.0, 293.66, 369.99], mel: [369.99, null, 329.63, 293.66] },
+    { chord: [146.83, 220.0, 293.66, 369.99], arp: [146.83, 220.0, 293.66, 369.99], mel: [293.66, null, null, null] }
+  ];
+  let bgmBeatIdx = 0;
+
+  function playBgmStep() {
     if (!bgmPlaying) return;
-    const freq = BGM_ACCENT_NOTES[bgmNoteIdx % BGM_ACCENT_NOTES.length];
-    bgmNoteIdx += 1;
-    playSolemnBell(freq, 4.4, 0.022, 0);
+    const bus = ensureBgmBus();
+    if (!bus) return;
+    const bar = BGM_BARS[Math.floor(bgmBeatIdx / 4) % BGM_BARS.length];
+    const beatInBar = bgmBeatIdx % 4;
+
+    // 每小节第 1 拍铺开温暖宏阔的展厅弦乐和弦
+    if (beatInBar === 0) {
+      playHallChord(bar.chord, 3.6, 0.095);
+    }
+
+    // 每一拍都流淌柔和的古筝/钢琴分解琶音伴奏（让背景音乐始终连贯不断层）
+    const arpFreq = bar.arp[beatInBar];
+    if (arpFreq) {
+      playWarmPluck(arpFreq, 2.3, 0.048, 0.02, bus);
+    }
+
+    // 抒情庄严的五声主旋律
+    const melFreq = bar.mel[beatInBar];
+    if (melFreq) {
+      playWarmPluck(melFreq, 3.1, 0.088, 0.05, bus);
+    }
+
+    bgmBeatIdx += 1;
   }
 
   function setBgm(on) {
@@ -480,18 +504,24 @@
       clearInterval(bgmTimer);
       bgmTimer = null;
     }
-    if (bgmPlaying) {
-      startBgmDrone();
-      setTimeout(() => {
-        if (bgmPlaying) playBgmAccent();
-      }, 1600);
-      bgmTimer = setInterval(playBgmAccent, 7200);
-    } else {
-      stopBgmDrone();
+    const bus = ensureBgmBus();
+    if (bgmPlaying && bus && audioCtx) {
+      const now = audioCtx.currentTime;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+      bus.gain.linearRampToValueAtTime(1.0, now + 0.9);
+      bgmBeatIdx = 0;
+      playBgmStep();
+      bgmTimer = setInterval(playBgmStep, 720);
+    } else if (bus && audioCtx) {
+      const now = audioCtx.currentTime;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+      bus.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
     }
     if (bgmToggleBtn) {
       bgmToggleBtn.classList.toggle('is-playing', bgmPlaying);
-      bgmToggleBtn.setAttribute('aria-label', bgmPlaying ? '静音展厅庄重氛围音' : '开启展厅庄重氛围音');
+      bgmToggleBtn.setAttribute('aria-label', bgmPlaying ? '静音展厅庄重雅韵' : '开启展厅庄重雅韵');
     }
   }
 
@@ -1123,8 +1153,19 @@
 
   bgmToggleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    userMutedBgm = bgmPlaying;
     setBgm(!bgmPlaying);
   });
+
+  // 首次任意轻触或按键即自动柔缓开启背景配乐（兼容浏览器自动播放策略，手动静音后不再打扰）
+  const autoStartBgmOnGesture = (ev) => {
+    if (ev && ev.target && ev.target.closest && ev.target.closest('#bgmToggleBtn')) return;
+    if (!userMutedBgm && !bgmPlaying) {
+      setBgm(true);
+    }
+  };
+  document.addEventListener('pointerdown', autoStartBgmOnGesture, { passive: true });
+  document.addEventListener('keydown', autoStartBgmOnGesture, { passive: true });
 
   /* ========================================================================
      8. 轻量微视差（单帧 rAF 节流）
@@ -1914,6 +1955,26 @@
       }
     } catch (_) {
       showToast('请点击右上角直接分享本页给好友');
+    }
+  });
+
+  // 切后台自动暂停音频与 3D 渲染循环，回到前台恢复
+  let bgmPausedByHide = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (bgmPlaying) {
+        bgmPausedByHide = true;
+        setBgm(false);
+      }
+      if (holoViewer) holoViewer.pause();
+    } else {
+      if (bgmPausedByHide) {
+        bgmPausedByHide = false;
+        setBgm(true);
+      }
+      if (holoViewer && postcardDialog.open && holoMode === '3d') {
+        holoViewer.start();
+      }
     }
   });
 
