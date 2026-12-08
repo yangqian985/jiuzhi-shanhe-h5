@@ -592,6 +592,7 @@
   const postcardPreviewImg = document.getElementById('postcardPreviewImg');
   const holoStageBox = document.getElementById('holoStageBox');
   const holoCardStage = document.getElementById('holoCardStage');
+  const holoStageLoader = document.getElementById('holoStageLoader');
   const holoSideBadge = document.getElementById('holoSideBadge');
   const holoFlipBtn = document.getElementById('holoFlipBtn');
   const holoResetBtn = document.getElementById('holoResetBtn');
@@ -601,7 +602,31 @@
   const downloadPostcardLink = document.getElementById('downloadPostcardLink');
   const copyShareBtn = document.getElementById('copyShareBtn');
   let holoViewer = null;
+  let holoModulePromise = null;
+  let latestCardData = null;
   let holoMode = '3d'; // '3d' | 'flat'
+
+  function preloadHoloModule() {
+    if (!holoModulePromise) {
+      holoModulePromise = import('./holo-postcard.js?v=11').catch((err) => {
+        holoModulePromise = null;
+        throw err;
+      });
+    }
+    return holoModulePromise;
+  }
+
+  function scheduleHoloPrewarm() {
+    if (holoModulePromise || holoViewer) return;
+    const run = () => {
+      preloadHoloModule().catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 2500 });
+    } else {
+      setTimeout(run, 650);
+    }
+  }
 
   let toastTimer = null;
   function showToast(msg) {
@@ -813,6 +838,9 @@
       }
     }
     warmAllInBackground();
+    if (chapter >= 3) {
+      scheduleHoloPrewarm();
+    }
   }
 
   function waitForSprite(segIdx, timeoutMs = 4500) {
@@ -1869,10 +1897,53 @@
     }
   }
 
+  async function ensureHoloViewer(cardData) {
+    if (!holoCardStage) return false;
+    if (!holoViewer) {
+      if (holoStageLoader) holoStageLoader.hidden = false;
+      try {
+        const mod = await preloadHoloModule();
+        if (!holoViewer) {
+          holoViewer = new mod.HoloPostcardViewer(holoCardStage, {
+            onFlipChange: (isBack) => {
+              if (holoSideBadge) {
+                holoSideBadge.textContent = isBack ? '背面 · 寄语与纪念邮戳' : '正面 · 纸雕山河';
+              }
+              if (holoFlipBtn) {
+                holoFlipBtn.textContent = isBack ? '翻转看正面' : '翻转看背面';
+              }
+              if (postcardSaveTipText && holoMode === '3d') {
+                postcardSaveTipText.textContent = isBack
+                  ? '拖动赏鉴背面暗金流光 · 点击「翻转看正面」回看纸雕山河'
+                  : '拖动卡片赏鉴暗金流光 · 点击「翻转看背面」查看寄语与邮戳';
+              }
+            }
+          });
+        }
+      } finally {
+        if (holoStageLoader) holoStageLoader.hidden = true;
+      }
+    }
+    if (holoViewer && cardData) {
+      holoViewer.updateCard(cardData);
+      holoViewer.start();
+    }
+    return Boolean(holoViewer);
+  }
+
   if (modeHoloBtn) {
-    modeHoloBtn.addEventListener('click', () => {
+    modeHoloBtn.addEventListener('click', async () => {
       sfx.gentle();
       applyPostcardViewMode('3d');
+      if (!holoViewer && latestCardData) {
+        try {
+          await ensureHoloViewer(latestCardData);
+        } catch (err) {
+          console.warn('重试加载 3D 立体卡失败，回退平面模式:', err);
+          applyPostcardViewMode('flat');
+          showToast('当前设备暂不支持 3D 渲染，已切换为高清平面原图');
+        }
+      }
     });
   }
   if (modeFlatBtn) {
@@ -1901,38 +1972,16 @@
     e.preventDefault();
     try {
       const { url, cardData } = await renderPostcard();
+      latestCardData = cardData;
       postcardPreviewImg.src = url;
       downloadPostcardLink.href = url;
       sfx.stamp();
+      applyPostcardViewMode('3d');
       postcardDialog.showModal();
 
-      // 按需懒加载 Three.js 3D 暗金烫金明信片引擎，不影响前面 5 站首屏速度
       try {
-        if (!holoViewer && holoCardStage) {
-          const mod = await import('./holo-postcard.js?v=10');
-          holoViewer = new mod.HoloPostcardViewer(holoCardStage, {
-            onFlipChange: (isBack) => {
-              if (holoSideBadge) {
-                holoSideBadge.textContent = isBack ? '背面 · 寄语与纪念邮戳' : '正面 · 纸雕山河';
-              }
-              if (holoFlipBtn) {
-                holoFlipBtn.textContent = isBack ? '翻转看正面' : '翻转看背面';
-              }
-              if (postcardSaveTipText && holoMode === '3d') {
-                postcardSaveTipText.textContent = isBack
-                  ? '拖动赏鉴背面暗金流光 · 点击「翻转看正面」回看纸雕山河'
-                  : '拖动卡片赏鉴暗金流光 · 点击「翻转看背面」查看寄语与邮戳';
-              }
-            }
-          });
-        }
-        if (holoViewer) {
-          applyPostcardViewMode('3d');
-          holoViewer.updateCard(cardData);
-          holoViewer.start();
-        } else {
-          applyPostcardViewMode('flat');
-        }
+        const ok = await ensureHoloViewer(cardData);
+        if (!ok) applyPostcardViewMode('flat');
       } catch (webglErr) {
         console.warn('3D 立体卡降级为高清平面模式:', webglErr);
         applyPostcardViewMode('flat');

@@ -686,7 +686,7 @@ function buildCardTextures(data) {
   bCtx.fillText('吉林建筑科技学院 · 第五届大学生网络文化节', 202, H - 116);
   bCtx.fillStyle = '#9C7640';
   bCtx.font = '600 17px Georgia, serif';
-  bCtx.fillText('https://h5.mywk.online', 202, H - 84);
+  bCtx.fillText('https://h5.mywk.asia', 202, H - 84);
   bCtx.restore();
 
   const makeTex = (canvas) => {

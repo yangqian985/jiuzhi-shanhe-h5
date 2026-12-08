@@ -44,7 +44,7 @@
   <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://gcore.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <!-- 首屏加载展卷仪式层 -->
@@ -712,6 +712,10 @@
 
       <div class="holo-stage-box" id="holoStageBox">
         <div class="holo-stage-canvas" id="holoCardStage" aria-label="可拖动旋转的3D暗金烫金纪念明信片"></div>
+        <div class="holo-stage-loader" id="holoStageLoader" role="status" aria-live="polite" hidden>
+          <progress aria-label="正在铸印 3D 烫金立体明信片" class="loading-spinner"></progress>
+          <span class="holo-loader-text">正在铸印 3D 暗金烫金立体卡…</span>
+        </div>
         <div class="holo-stage-bar">
           <span class="holo-side-badge" id="holoSideBadge">正面 · 纸雕山河</span>
           <div class="holo-stage-btns">
@@ -741,6 +745,6 @@
 
   <canvas id="postcardCanvas" width="1080" height="1920" hidden></canvas>
 
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
