@@ -24,6 +24,13 @@
   --radius-sm: 6px;
   --radius-md: 12px;
   --radius-pill: 999px;
+  --in-oklab: ;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
 }
 
 *,
@@ -520,12 +527,18 @@ button {
 .rail-tip {
   position: absolute;
   right: 24px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(43, 33, 26, 0.82);
-  color: #fdf7ec;
+  padding: 2.5px 8px;
+  border-radius: 2px;
+  background: rgba(253, 247, 236, 0.94);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(184, 135, 63, 0.48);
+  box-shadow: 0 2px 8px rgba(92, 62, 34, 0.12);
+  color: var(--ink);
   font-family: var(--font-kai);
-  font-size: 10.5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -1687,21 +1700,30 @@ button {
   color: #9e783e;
 }
 
-/* 轻提示浮条 */
+/* 轻提示浮条（温润宣纸题笺风，与纸雕卷轴材质统一） */
 .toast-banner {
   position: absolute;
   left: 50%;
   bottom: 72px;
   transform: translateX(-50%);
   z-index: 60;
-  padding: 8px 16px;
-  border-radius: var(--radius-pill);
-  background: rgba(43, 33, 26, 0.88);
-  color: #fdf7ec;
-  font-size: 12.5px;
-  letter-spacing: 0.06em;
+  padding: 8px 18px 8px 15px;
+  border-radius: 3px;
+  background: linear-gradient(180deg var(--in-oklab), rgba(252, 245, 232, 0.96), rgba(244, 230, 205, 0.94));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--ink);
+  font-family: var(--font-fangsong);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   white-space: nowrap;
-  border: 1px solid rgba(229, 192, 123, 0.55);
+  border: 1px solid rgba(184, 135, 63, 0.56);
+  border-left: 3px solid var(--vermilion);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 245, 0.9),
+    0 3px 10px rgba(78, 52, 28, 0.10),
+    0 10px 26px rgba(78, 52, 28, 0.14);
 }
 
 /* ==========================================================================
@@ -2227,29 +2249,73 @@ dialog::backdrop {
   transform: translateY(-50%) translateX(3px);
 }
 
+/* 穿云过渡诗意微字幕（宣纸烫金双框题笺，与纸雕卷轴材质浑然一体） */
 .flight-caption {
   position: absolute;
-  top: 19%;
+  top: 18%;
   left: 50%;
-  transform: translate3d(-50%, 6px, 0);
+  transform: translate3d(-50%, 8px, 0) scale(0.985);
   z-index: 16;
-  padding: 6px 18px;
-  padding-left: calc(18px + 0.11em);
-  border-radius: 999px;
-  background: rgba(43, 33, 26, 0.78);
-  border: 1px solid rgba(229, 192, 123, 0.56);
-  box-shadow: 0 6px 18px rgba(30, 18, 10, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 18px;
+  border-radius: 2px;
+  background: linear-gradient(180deg var(--in-oklab), rgba(253, 247, 236, 0.93), rgba(244, 231, 207, 0.89));
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  border: 1px solid rgba(184, 135, 63, 0.54);
+  box-shadow:
+    inset 0 0 0 2.5px rgba(253, 247, 236, 0.9),
+    inset 0 0 0 3.5px rgba(184, 135, 63, 0.28),
+    0 2px 6px rgba(92, 62, 34, 0.08),
+    0 10px 24px rgba(92, 62, 34, 0.14);
   font-family: var(--font-kai);
-  font-size: 13.5px;
-  letter-spacing: 0.22em;
-  color: #fdf7ec;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: var(--ink);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.5s ease, transform 0.5s ease;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flight-caption::before,
+.flight-caption::after {
+  content: "";
+  width: 4.5px;
+  height: 4.5px;
+  flex-shrink: 0;
+  background: var(--vermilion);
+  opacity: 0.82;
+  transform: rotate(45deg);
 }
 
 .flight-caption.is-visible {
   opacity: 1;
-  transform: translate3d(-50%, 0, 0);
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flight-caption {
+    transform: translate3d(-50%, 0, 0);
+    transition: opacity 0.2s ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .flight-caption,
+  .toast-banner,
+  .rail-tip {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  .flight-caption::before,
+  .flight-caption::after {
+    background: CanvasText;
+  }
 }
