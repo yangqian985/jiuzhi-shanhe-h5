@@ -99,7 +99,14 @@ if pos == -1:
     print(f"ERROR: 无法解析 {target}", file=sys.stderr)
     sys.exit(1)
 
-backup = target + ".bak.relay"
+# 清理可能残留的 sites-enabled 备份文件（Nginx 会加载 sites-enabled/*）
+for old_bak in glob.glob("/etc/nginx/sites-enabled/*.bak.relay"):
+    try:
+        os.remove(old_bak)
+    except OSError:
+        pass
+
+backup = "/tmp/" + os.path.basename(target) + ".bak.relay"
 shutil.copy2(target, backup)
 updated = orig[:pos] + snippet + "\n" + orig[pos:]
 open(target, "w", encoding="utf-8").write(updated)
