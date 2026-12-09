@@ -176,12 +176,23 @@
   ];
 
   /* ========================================================================
-     2. 状态与持久化
+     2. 状态与持久化（真实跨设备接力编号 · 从 00001 起）
      ======================================================================== */
   const STORAGE_KEY = 'jiuzhi_longmarch_h5_v2';
+  const RELAY_API_CLAIM = '/api/relay/claim';
+
+  function generateClientId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'jz-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+
   let state = {
     lit: [false, false, false, false, false],
-    relayNumber: 9026
+    clientId: '',
+    relayNumber: null,
+    relayClaimed: false
   };
 
   try {
@@ -189,14 +200,18 @@
     if (saved && Array.isArray(saved.lit) && saved.lit.length === 5) {
       state.lit = saved.lit.map(Boolean);
     }
-    if (saved && Number.isInteger(saved.relayNumber)) {
-      state.relayNumber = saved.relayNumber;
+    if (saved && typeof saved.clientId === 'string' && saved.clientId.length >= 8) {
+      state.clientId = saved.clientId;
     } else {
-      state.relayNumber = 9001 + Math.floor(Math.random() * 88);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      state.clientId = generateClientId();
     }
+    if (saved && saved.relayClaimed === true && Number.isInteger(saved.relayNumber) && saved.relayNumber >= 1) {
+      state.relayNumber = saved.relayNumber;
+      state.relayClaimed = true;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (_) {
-    /* ignore */
+    if (!state.clientId) state.clientId = generateClientId();
   }
 
   function persistState() {
@@ -205,6 +220,56 @@
     } catch (_) {
       /* ignore */
     }
+  }
+
+  function getEffectiveRelayNumber() {
+    return Number.isInteger(state.relayNumber) && state.relayNumber >= 1 ? state.relayNumber : 1;
+  }
+
+  function updateRelayDisplay() {
+    if (!relayNumberDisplay) return;
+    relayNumberDisplay.textContent = String(getEffectiveRelayNumber()).padStart(5, '0');
+  }
+
+  let relayClaimPromise = null;
+  function ensureRelayClaimed() {
+    if (state.relayClaimed && Number.isInteger(state.relayNumber) && state.relayNumber >= 1) {
+      updateRelayDisplay();
+      return Promise.resolve(state.relayNumber);
+    }
+    if (relayClaimPromise) return relayClaimPromise;
+
+    relayClaimPromise = (async () => {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+      try {
+        const res = await fetch(RELAY_API_CLAIM, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientId: state.clientId }),
+          cache: 'no-store',
+          signal: controller ? controller.signal : undefined
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const num = Number(data && data.relayNumber);
+        if (Number.isInteger(num) && num >= 1) {
+          state.relayNumber = num;
+          state.relayClaimed = true;
+          persistState();
+          updateRelayDisplay();
+          return num;
+        }
+      } catch (_) {
+        /* 静态镜像或离线环境下静默兜底，保证零报错与秒开体验 */
+      } finally {
+        if (timer) clearTimeout(timer);
+        relayClaimPromise = null;
+      }
+      updateRelayDisplay();
+      return getEffectiveRelayNumber();
+    })();
+    return relayClaimPromise;
   }
 
   let currentChapter = 0; // 0=序卷, 1..5=五站, 6=终章
@@ -949,6 +1014,9 @@
       const on = idx === ch;
       el.classList.toggle('is-active', on);
     });
+    if (ch === 6) {
+      ensureRelayClaimed();
+    }
   }
 
   function spawnTapRipple(clientX, clientY) {
@@ -1652,7 +1720,8 @@
   async function renderPostcard() {
     const scene = SCENES[selectedSceneId] || SCENES[5];
     const userName = (relayNameInput.value || '').trim() || '建科青年';
-    const relayStr = String(state.relayNumber).padStart(5, '0');
+    const relayNum = getEffectiveRelayNumber();
+    const relayStr = String(relayNum).padStart(5, '0');
 
     const W = 1080;
     const H = 1920;
@@ -1751,7 +1820,7 @@
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#b52d23';
     ctx.font = '600 24px "FangSong", "Songti SC", serif';
-    ctx.fillText(`NO.${relayStr} · 第 ${state.relayNumber} 位建科接力青年`, cardX + 38, cardY + 424);
+    ctx.fillText(`NO.${relayStr} · 第 ${relayNum} 位建科接力青年`, cardX + 38, cardY + 424);
 
     ctx.fillStyle = '#2b211a';
     ctx.font = '700 32px "KaiTi", "STKaiti", "Songti SC", serif';
@@ -1971,6 +2040,7 @@
   postcardForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
+      await ensureRelayClaimed();
       const { url, cardData } = await renderPostcard();
       latestCardData = cardData;
       postcardPreviewImg.src = url;
@@ -1994,7 +2064,7 @@
 
   copyShareBtn.addEventListener('click', async () => {
     const shareUrl = `${window.location.origin}${window.location.pathname}`;
-    const shareText = `我在《九秩山河 · 纸雕长征卷》完成了第 ${state.relayNumber} 号青春接力，轻触画面一镜穿梭五重立体纸雕山河：${shareUrl}`;
+    const shareText = `我在《九秩山河 · 纸雕长征卷》完成了第 ${getEffectiveRelayNumber()} 号青春接力，轻触画面一镜穿梭五重立体纸雕山河：${shareUrl}`;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(shareText);
@@ -2030,7 +2100,7 @@
   /* ========================================================================
      12. 初始化与预加载
      ======================================================================== */
-  relayNumberDisplay.textContent = String(state.relayNumber).padStart(5, '0');
+  updateRelayDisplay();
   updateSparkUI();
   resizeTransitionCanvas();
   setVisibleOverlay(0);
