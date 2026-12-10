@@ -179,7 +179,14 @@
      2. 状态与持久化（真实跨设备接力编号 · 从 00001 起）
      ======================================================================== */
   const STORAGE_KEY = 'jiuzhi_longmarch_h5_v2';
-  const RELAY_API_CLAIM = '/api/relay/claim';
+  const IS_ECS_OR_LOCAL =
+    window.location.hostname.endsWith('mywk.online') ||
+    window.location.hostname === '118.31.220.194' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname === 'localhost';
+  const RELAY_API_CLAIM = IS_ECS_OR_LOCAL
+    ? '/api/relay/claim'
+    : 'https://h5.mywk.online/api/relay/claim';
 
   function generateClientId() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
