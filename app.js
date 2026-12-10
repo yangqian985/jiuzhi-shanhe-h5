@@ -680,7 +680,7 @@
 
   function preloadHoloModule() {
     if (!holoModulePromise) {
-      holoModulePromise = import('./holo-postcard.js?v=11').catch((err) => {
+      holoModulePromise = import('./holo-postcard.js?v=12').catch((err) => {
         holoModulePromise = null;
         throw err;
       });
