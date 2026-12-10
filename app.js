@@ -289,13 +289,14 @@
   let bgmTimer = null;
   let audioCtx = null;
   let noiseBuffer = null;
+  let paperNoiseBuffer = null;
   let reverbNode = null;
   let bgmBus = null;
   let currentPostcardBlobUrl = null;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ========================================================================
-     3. 庄重展厅级声景体系：低沉大提琴展厅长音 + 物理材质拟音（宣纸/印章/青铜编钟）
+     3. 庄重展厅级声景体系：低沉大提琴展厅长音 + 高清晰物理材质拟音（宣纸翻页/竹木轻叩/实木印章/硬卡翻面）
      ======================================================================== */
   function ensureAudio() {
     if (!audioCtx) {
@@ -306,7 +307,7 @@
       audioCtx.resume().catch(() => {});
     }
     if (audioCtx && !noiseBuffer) {
-      // 生成柔和粉红/棕噪缓冲，用于宣纸拂动与印章落纸质感
+      // 低中频棕噪（用于印章落纸厚重底噪与微风底衬）
       const len = Math.floor(audioCtx.sampleRate * 1.2);
       noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -317,59 +318,130 @@
         data[i] = last * 3.2;
       }
     }
+    if (audioCtx && !paperNoiseBuffer) {
+      // 高频清晰宣纸纤维噪波（保留 1.2kHz~6kHz 真实纸张沙沙摩擦频段，手机/电脑扬声器均清晰可辨）
+      const len = Math.floor(audioCtx.sampleRate * 1.5);
+      paperNoiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = paperNoiseBuffer.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.03;
+        b1 = 0.985 * b1 + w * 0.05;
+        b2 = 0.950 * b2 + w * 0.09;
+        const grain = 0.85 + 0.15 * Math.sin(i * 0.017) * Math.cos(i * 0.043);
+        data[i] = Math.max(-1, Math.min(1, (w * 0.62 + (b0 + b1 + b2) * 0.55) * grain));
+      }
+    }
     if (audioCtx && !reverbNode) {
-      // 生成 2.4 秒温暖展厅混响脉冲，消除干涩电子味
+      // 生成 2.0 秒温暖展厅混响脉冲，消除干涩电子味
       const rate = audioCtx.sampleRate;
-      const len = Math.floor(rate * 2.4);
+      const len = Math.floor(rate * 2.0);
       const impulse = audioCtx.createBuffer(2, len, rate);
       for (let ch = 0; ch < 2; ch++) {
         const buf = impulse.getChannelData(ch);
         let lp = 0;
         for (let i = 0; i < len; i++) {
-          const decay = Math.pow(1 - i / len, 2.8);
+          const decay = Math.pow(1 - i / len, 2.9);
           lp = lp * 0.72 + (Math.random() * 2 - 1) * 0.28;
-          buf[i] = lp * decay * 0.45;
+          buf[i] = lp * decay * 0.42;
         }
       }
       const conv = audioCtx.createConvolver();
       conv.buffer = impulse;
       const wet = audioCtx.createGain();
-      wet.gain.value = 0.55;
+      wet.gain.value = 0.48;
       conv.connect(wet);
       wet.connect(audioCtx.destination);
       reverbNode = conv;
     }
   }
 
-  // 宣纸舒展 / 轻拂拟音（物理带通滤波）
-  function playPaperBrush(duration = 0.38, volume = 0.085, startFreq = 540, endFreq = 240) {
+  // 首次触摸/点击即刻唤醒 WebAudio，保证未开背景音乐时交互音效也立刻清脆可闻
+  ['pointerdown', 'touchstart', 'keydown'].forEach((evName) => {
+    window.addEventListener(evName, () => ensureAudio(), { once: true, passive: true });
+  });
+
+  // 高清晰宣纸 / 卡纸摩擦拟音（物理双极点带通 + 真实纸张包络）
+  function playCrispPaper(duration = 0.36, volume = 0.28, startFreq = 1600, midFreq = 3200, endFreq = 1100, delay = 0, q = 1.15) {
     ensureAudio();
-    if (!audioCtx || !noiseBuffer) return;
+    if (!audioCtx || !paperNoiseBuffer) return;
     try {
-      const now = audioCtx.currentTime;
+      const now = audioCtx.currentTime + delay;
       const src = audioCtx.createBufferSource();
-      src.buffer = noiseBuffer;
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(startFreq, now);
-      filter.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
-      filter.Q.value = 1.35;
+      src.buffer = paperNoiseBuffer;
+
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 520;
+
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(startFreq, now);
+      bp.frequency.exponentialRampToValueAtTime(Math.max(300, midFreq), now + duration * 0.36);
+      bp.frequency.exponentialRampToValueAtTime(Math.max(260, endFreq), now + duration);
+      bp.Q.value = q;
 
       const gain = audioCtx.createGain();
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(volume, now + duration * 0.22);
+      gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.045, duration * 0.22));
+      gain.gain.exponentialRampToValueAtTime(volume * 0.48, now + duration * 0.65);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-      src.connect(filter);
-      filter.connect(gain);
+      src.connect(hp);
+      hp.connect(bp);
+      bp.connect(gain);
       gain.connect(audioCtx.destination);
-      src.start(now, Math.random() * 0.35, duration + 0.05);
+      if (reverbNode) {
+        const wetSend = audioCtx.createGain();
+        wetSend.gain.value = 0.24;
+        gain.connect(wetSend);
+        wetSend.connect(reverbNode);
+      }
+      src.start(now, Math.random() * 0.45, duration + 0.06);
     } catch (_) {
       /* ignore */
     }
   }
 
-  // 实木印章落纸闷响（低频木质冲击 + 极短纸面压触）
+  // 竹木/玉石轻叩拟音（按钮/选项/缩略图/进度点清脆触感）
+  function playWoodClick(pitch = 720, volume = 0.22, delay = 0) {
+    ensureAudio();
+    if (!audioCtx) return;
+    try {
+      const now = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(pitch * 0.46, now + 0.052);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.08);
+
+      const over = audioCtx.createOscillator();
+      const og = audioCtx.createGain();
+      over.type = 'sine';
+      over.frequency.setValueAtTime(pitch * 2.15, now);
+      og.gain.setValueAtTime(0.0001, now);
+      og.gain.linearRampToValueAtTime(volume * 0.42, now + 0.003);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+      over.connect(og);
+      og.connect(audioCtx.destination);
+      over.start(now);
+      over.stop(now + 0.06);
+
+      playCrispPaper(0.042, volume * 0.45, 2400, 3200, 1600, delay, 1.5);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  // 实木印章落纸闷响（扎实木质冲击 + 清晰印泥压纸摩擦）
   function playSealThud() {
     ensureAudio();
     if (!audioCtx) return;
@@ -379,25 +451,25 @@
       const lp = audioCtx.createBiquadFilter();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(122, now);
-      osc.frequency.exponentialRampToValueAtTime(46, now + 0.13);
+      osc.frequency.setValueAtTime(155, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
 
       lp.type = 'lowpass';
-      lp.frequency.value = 240;
+      lp.frequency.value = 320;
 
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.16, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      gain.gain.linearRampToValueAtTime(0.34, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
 
       osc.connect(lp);
       lp.connect(gain);
       gain.connect(audioCtx.destination);
       if (reverbNode) gain.connect(reverbNode);
       osc.start(now);
-      osc.stop(now + 0.22);
+      osc.stop(now + 0.24);
 
-      // 叠一层极短的印泥压纸摩擦声
-      playPaperBrush(0.075, 0.06, 980, 380);
+      playCrispPaper(0.11, 0.24, 1900, 1400, 720, 0.005, 1.2);
+      playWoodClick(420, 0.18, 0);
     } catch (_) {
       /* ignore */
     }
@@ -499,33 +571,76 @@
   }
 
   let turnStep = 0;
-  const TURN_NOTES = [293.66, 329.63, 369.99, 440.0, 293.66];
+  const TURN_NOTES = [293.66, 329.63, 369.99, 440.0, 587.33];
 
   const sfx = {
-    pageTurn() {
-      playPaperBrush(0.32, 0.042, 420, 190);
+    // 真实三层宣纸翻页声（起页轻弹 + 纸面拂动主扫频 + 落纸伏贴 + 极轻五声雅韵）
+    pageTurn(dir = 1) {
+      if (dir >= 0) {
+        playCrispPaper(0.085, 0.26, 2600, 4200, 2900, 0, 1.35);
+        playCrispPaper(0.36, 0.34, 1350, 3300, 980, 0.035, 1.05);
+        playCrispPaper(0.14, 0.16, 860, 580, 380, 0.28, 1.1);
+      } else {
+        playCrispPaper(0.085, 0.24, 2100, 3400, 2200, 0, 1.35);
+        playCrispPaper(0.34, 0.32, 1050, 2700, 1550, 0.035, 1.05);
+        playCrispPaper(0.13, 0.15, 920, 620, 420, 0.27, 1.1);
+      }
       const note = TURN_NOTES[turnStep % TURN_NOTES.length];
       turnStep += 1;
-      playWarmPluck(note * 0.5, 2.0, 0.032, 0.04);
+      playWarmPluck(note, 1.8, 0.07, 0.05);
+    },
+    // 指尖刚滑动纸面时的轻微搓纸声
+    paperRustle() {
+      playCrispPaper(0.15, 0.17, 1700, 2900, 1400, 0, 1.25);
+    },
+    // 通用按钮 / 选项卡 / 缩略图 / 寄语芯片的竹木轻叩声
+    tap(pitch = 720) {
+      playWoodClick(pitch, 0.22, 0);
+    },
+    // 宣纸卷轴展开（展卷弹窗）
+    scrollOpen() {
+      playWoodClick(540, 0.18, 0);
+      playCrispPaper(0.34, 0.28, 1100, 2900, 1600, 0.02, 1.1);
+      playWarmPluck(440.0, 1.5, 0.065, 0.05);
+    },
+    // 收卷轻合（关闭弹窗）
+    scrollClose() {
+      playCrispPaper(0.22, 0.22, 2500, 1500, 820, 0, 1.15);
+      playWoodClick(460, 0.15, 0.07);
+    },
+    // 3D 烫金硬卡纸爽脆翻面
+    cardFlip() {
+      playCrispPaper(0.26, 0.3, 1900, 4100, 1200, 0, 1.15);
+      playWoodClick(860, 0.16, 0.02);
+      playWarmPluck(1174.66, 0.9, 0.05, 0.04);
     },
     flapUp() {
-      playPaperBrush(0.2, 0.032, 420, 210);
+      playCrispPaper(0.22, 0.22, 1500, 2800, 1200, 0, 1.15);
     },
     flapDown() {
-      playPaperBrush(0.16, 0.022, 320, 175);
+      playCrispPaper(0.18, 0.18, 2000, 1200, 760, 0, 1.15);
     },
+    // 朱砂篆印重落 + 编钟清鸣
     stamp() {
       playSealThud();
-      playWarmPluck(293.66, 2.6, 0.04, 0.06);
+      playWarmPluck(587.33, 2.2, 0.095, 0.05);
+      playWarmPluck(880.0, 2.0, 0.07, 0.14);
     },
+    // 答题未中轻柔木鱼闷叩
+    wrong() {
+      playWoodClick(240, 0.24, 0);
+      playWoodClick(190, 0.18, 0.085);
+    },
+    // 空白宣纸轻触涟漪
     gentle() {
-      playPaperBrush(0.14, 0.024, 380, 220);
+      playCrispPaper(0.09, 0.16, 2100, 2600, 1300, 0, 1.3);
+      playWarmPluck(1174.66, 0.65, 0.055, 0.01);
     },
     complete() {
-      playWarmPluck(146.83, 4.4, 0.056, 0);
-      playWarmPluck(220.0, 4.4, 0.05, 0.22);
-      playWarmPluck(293.66, 4.6, 0.054, 0.44);
-      playWarmPluck(369.99, 4.8, 0.048, 0.68);
+      playWarmPluck(293.66, 3.6, 0.085, 0);
+      playWarmPluck(440.0, 3.6, 0.08, 0.18);
+      playWarmPluck(587.33, 4.0, 0.09, 0.36);
+      playWarmPluck(739.99, 4.2, 0.08, 0.56);
     }
   };
 
@@ -581,7 +696,8 @@
       const now = audioCtx.currentTime;
       bus.gain.cancelScheduledValues(now);
       bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
-      bus.gain.linearRampToValueAtTime(1.0, now + 0.9);
+      // 展厅配乐控制在 0.72，留出充裕动态余量让交互点击与宣纸翻页声清晰通透
+      bus.gain.linearRampToValueAtTime(0.72, now + 0.9);
       bgmBeatIdx = 0;
       playBgmStep();
       bgmTimer = setInterval(playBgmStep, 720);
@@ -1106,7 +1222,7 @@
       nextCh <= 5;
 
     const segIdx = diff > 0 ? fromCh : nextCh; // 0..4
-    if (!silent) sfx.pageTurn();
+    if (!silent) sfx.pageTurn(diff >= 0 ? 1 : -1);
 
     let sheet = null;
     if (isAdjacentSceneFlight) {
@@ -1274,15 +1390,58 @@
     }
   });
 
-  // 兼容习惯性上下轻滑手势（纯离散切换，彻底无滚动条卡顿）
+  // 兼容习惯性上下轻滑手势（刚拖动即有宣纸摩擦微响，松手切站触发完整翻页声）
   let touchStartY = 0;
   let touchStartX = 0;
+  let touchRustled = false;
   journeyViewport.addEventListener(
     'touchstart',
     (e) => {
       if (e.touches.length !== 1) return;
       touchStartY = e.touches[0].clientY;
       touchStartX = e.touches[0].clientX;
+      touchRustled = false;
+    },
+    { passive: true }
+  );
+
+  journeyViewport.addEventListener(
+    'touchmove',
+    (e) => {
+      if (touchRustled || e.touches.length !== 1) return;
+      if (stationDialog.open || postcardDialog.open || easterDialog.open || isFlying || currentChapter === 6) return;
+      const dy = e.touches[0].clientY - touchStartY;
+      const dx = e.touches[0].clientX - touchStartX;
+      if (Math.abs(dy) >= 24 && Math.abs(dy) > Math.abs(dx)) {
+        touchRustled = true;
+        sfx.paperRustle();
+      }
+    },
+    { passive: true }
+  );
+
+  // 电脑端滚轮轻滑翻页（带防抖，不干扰终章滚动与弹窗滚动）
+  let lastWheelFlipAt = 0;
+  journeyViewport.addEventListener(
+    'wheel',
+    (e) => {
+      if (stationDialog.open || postcardDialog.open || easterDialog.open || isFlying) return;
+      if (currentChapter === 6) {
+        if (e.deltaY < -36 && finaleScrollInner.scrollTop <= 2) {
+          const now = Date.now();
+          if (now - lastWheelFlipAt > 700) {
+            lastWheelFlipAt = now;
+            goToChapter(5);
+          }
+        }
+        return;
+      }
+      if (Math.abs(e.deltaY) < 28) return;
+      const now = Date.now();
+      if (now - lastWheelFlipAt < 650) return;
+      lastWheelFlipAt = now;
+      if (e.deltaY > 0) goToChapter(currentChapter + 1);
+      else goToChapter(currentChapter - 1);
     },
     { passive: true }
   );
@@ -1344,6 +1503,7 @@
 
   bgmToggleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    sfx.tap(780);
     userMutedBgm = bgmPlaying;
     setBgm(!bgmPlaying);
   });
@@ -1529,7 +1689,7 @@
     });
 
     dialogNextBtn.textContent = index < STATIONS.length - 1 ? '飞赴下一重山河' : '赴终章 · 定制明信片';
-    sfx.gentle();
+    sfx.scrollOpen();
     stationDialog.showModal();
   }
 
@@ -1555,7 +1715,7 @@
     } else {
       clickedBtn.classList.add('is-wrong');
       quizFeedback.textContent = '差一点点，看看上面朱砂标注的史料再选一次吧。';
-      sfx.gentle();
+      sfx.wrong();
     }
   }
 
@@ -1634,6 +1794,7 @@
   [stationDialog, easterDialog, postcardDialog].forEach((dlg) => {
     dlg.addEventListener('close', () => {
       dlg.returnValue = '';
+      sfx.scrollClose();
     });
   });
 
@@ -1648,7 +1809,7 @@
         b.classList.toggle('is-selected', active);
         b.setAttribute('aria-checked', String(active));
       });
-      sfx.gentle();
+      sfx.tap(740);
     });
   });
 
@@ -1656,7 +1817,7 @@
     chip.addEventListener('click', () => {
       selectedQuote = chip.dataset.quote;
       quoteChips.forEach((c) => c.classList.toggle('is-selected', c === chip));
-      sfx.gentle();
+      sfx.tap(680);
     });
   });
 
@@ -2107,7 +2268,7 @@
 
   if (modeHoloBtn) {
     modeHoloBtn.addEventListener('click', async () => {
-      sfx.gentle();
+      sfx.tap(760);
       applyPostcardViewMode('3d');
       if (!holoViewer && latestCardData) {
         try {
@@ -2122,19 +2283,19 @@
   }
   if (modeFlatBtn) {
     modeFlatBtn.addEventListener('click', () => {
-      sfx.gentle();
+      sfx.tap(680);
       applyPostcardViewMode('flat');
     });
   }
   if (holoFlipBtn) {
     holoFlipBtn.addEventListener('click', () => {
-      sfx.pageTurn();
+      sfx.cardFlip();
       if (holoViewer) holoViewer.flip();
     });
   }
   if (holoResetBtn) {
     holoResetBtn.addEventListener('click', () => {
-      sfx.gentle();
+      sfx.tap(640);
       if (holoViewer) holoViewer.reset(true);
     });
   }
@@ -2169,6 +2330,7 @@
 
   if (downloadPostcardLink) {
     downloadPostcardLink.addEventListener('click', (e) => {
+      sfx.tap(760);
       if (isWeChat) {
         e.preventDefault();
         applyPostcardViewMode('flat');
@@ -2185,6 +2347,7 @@
   }
 
   copyShareBtn.addEventListener('click', async () => {
+    sfx.tap(720);
     const shareUrl = `${window.location.origin}${window.location.pathname}`;
     const shareText = `我在《九秩山河 · 纸雕长征卷》完成了第 ${getEffectiveRelayNumber()} 号青春接力，轻触画面一镜穿梭五重立体纸雕山河：${shareUrl}`;
     try {
