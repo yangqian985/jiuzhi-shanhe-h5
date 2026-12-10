@@ -689,32 +689,35 @@ function buildCardTextures(data) {
   bCtx.fillText('https://h5.mywk.online', 202, H - 84);
   bCtx.restore();
 
-  const makeTex = (canvas) => {
+  const makeTex = (canvas, maxAniso = 4) => {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.generateMipmaps = false;
+    tex.generateMipmaps = true;
+    tex.anisotropy = maxAniso;
     tex.needsUpdate = true;
     return tex;
   };
 
-  const makeLinearTex = (canvas) => {
+  const makeLinearTex = (canvas, maxAniso = 4) => {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.NoColorSpace;
-    tex.minFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.generateMipmaps = false;
+    tex.generateMipmaps = true;
+    tex.anisotropy = maxAniso;
     tex.needsUpdate = true;
     return tex;
   };
 
+  const aniso = Math.max(1, Math.min(8, Number(data.maxAniso) || 4));
   return {
-    tArtwork: makeTex(artCanvas),
-    tOverlay: makeTex(ovCanvas),
-    tGoldMask: makeLinearTex(gmCanvas),
-    tBack: makeTex(backCanvas),
-    tBackGold: makeLinearTex(bgmCanvas)
+    tArtwork: makeTex(artCanvas, aniso),
+    tOverlay: makeTex(ovCanvas, aniso),
+    tGoldMask: makeLinearTex(gmCanvas, aniso),
+    tBack: makeTex(backCanvas, aniso),
+    tBackGold: makeLinearTex(bgmCanvas, aniso)
   };
 }
 
@@ -745,13 +748,15 @@ export class HoloPostcardViewer {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
-      preserveDrawingBuffer: true,
+      stencil: false,
+      preserveDrawingBuffer: false,
       powerPreference: 'high-performance'
     });
     this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.container.innerHTML = '';
+    this.maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy ? this.renderer.capabilities.getMaxAnisotropy() : 4);
+    this.container.replaceChildren();
     this.container.appendChild(this.renderer.domElement);
 
     this.uniforms = {
@@ -826,7 +831,7 @@ export class HoloPostcardViewer {
     if (this.textures) {
       Object.values(this.textures).forEach((t) => t && t.dispose());
     }
-    this.textures = buildCardTextures(data);
+    this.textures = buildCardTextures({ ...data, maxAniso: this.maxAniso });
     this.uniforms.tArtwork.value = this.textures.tArtwork;
     this.uniforms.tOverlay.value = this.textures.tOverlay;
     this.uniforms.tGoldMask.value = this.textures.tGoldMask;

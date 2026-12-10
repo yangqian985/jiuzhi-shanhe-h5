@@ -605,7 +605,11 @@
   const journeyViewport = document.getElementById('journeyViewport');
   const sceneStills = Array.from(document.querySelectorAll('.scene-still[data-still]'));
   const transitionCanvas = document.getElementById('transitionCanvas');
-  const tCtx = transitionCanvas.getContext('2d', { alpha: false });
+  const tCtx =
+    transitionCanvas.getContext('2d', { alpha: false, desynchronized: true }) ||
+    transitionCanvas.getContext('2d', { alpha: false }) ||
+    transitionCanvas.getContext('2d');
+  const isWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
   const canvasParallaxWrap = document.getElementById('canvasParallaxWrap');
   const sparkDustLayer = document.getElementById('sparkDustLayer');
   const tapRippleLayer = document.getElementById('tapRippleLayer');
@@ -680,7 +684,7 @@
 
   function preloadHoloModule() {
     if (!holoModulePromise) {
-      holoModulePromise = import('./holo-postcard.js?v=12').catch((err) => {
+      holoModulePromise = import('./holo-postcard.js?v=13').catch((err) => {
         holoModulePromise = null;
         throw err;
       });
@@ -723,7 +727,31 @@
   const SPRITE_FRAMES = FRAMES_PER_SHEET * SHEETS_PER_SEG; // 36 帧
   const CELL_W = 468;
   const CELL_H = 832;
-  const SPRITE_VER = 8;
+  const SPRITE_VER = 9;
+  const CAN_IMAGE_BITMAP = typeof window.createImageBitmap === 'function';
+
+  function disposeSpriteSheet(sheet) {
+    if (!sheet) return;
+    if (typeof sheet.close === 'function') {
+      try { sheet.close(); } catch (_) { /* ignore */ }
+    } else if ('src' in sheet) {
+      sheet.src = '';
+    }
+  }
+
+  async function promoteToGpuSheet(im) {
+    if (!im) return null;
+    if (CAN_IMAGE_BITMAP) {
+      try {
+        const bmp = await window.createImageBitmap(im);
+        im.src = '';
+        return bmp;
+      } catch (_) {
+        return im;
+      }
+    }
+    return im;
+  }
 
   const ASSET_HOSTS = Array.isArray(window.ASSET_HOSTS) && window.ASSET_HOSTS.length
     ? window.ASSET_HOSTS
@@ -805,7 +833,7 @@
   function updatePreloadHint() {
     if (isFlying || currentChapter !== 0 || !journeyBarStatus) return;
     if (spriteCache[0]) {
-      journeyBarStatus.textContent = '立体转场已就绪 · 轻触任意处';
+      journeyBarStatus.textContent = '高清立体转场已就绪 · 轻触启卷';
     } else if (firstSegProgress > 0) {
       journeyBarStatus.textContent = `展卷预载中 ${firstSegProgress}%…`;
     } else {
@@ -824,18 +852,20 @@
       for (let s = 0; s < SHEETS_PER_SEG; s++) {
         const rel = `assets/transitions/t${segIdx + 1}_${s}.webp`;
         tasks.push(
-          loadAssetImage(rel, { timeoutMs: 7000, bustVer: true }).then((im) => {
-            if (im && segIdx === 0) {
+          loadAssetImage(rel, { timeoutMs: 7000, bustVer: true }).then(async (im) => {
+            const gpuSheet = await promoteToGpuSheet(im);
+            if (gpuSheet && segIdx === 0) {
               loadedInSeg += 1;
               firstSegProgress = Math.round((loadedInSeg / SHEETS_PER_SEG) * 100);
               updatePreloadHint();
             }
-            return im;
+            return gpuSheet;
           })
         );
       }
       const sheets = await Promise.all(tasks);
       if (sheets.some((im) => !im)) {
+        sheets.forEach(disposeSpriteSheet);
         spritePromises[segIdx] = null;
         return null;
       }
@@ -852,12 +882,12 @@
     return p;
   }
 
-  // 只保留当前站前后两段的解码态，其余释放显存（文件已在浏览器 HTTP 缓存中，再取几乎瞬开）
+  // 保留当前站附近 3 段 GPU 解码态，其余释放显存（磁盘缓存仍在，二次加载几乎瞬开）
   function releaseFarSprites(chapter) {
     for (let i = 0; i < 5; i++) {
-      if (i === chapter || i === chapter - 1) continue;
+      if (Math.abs(i - chapter) <= 1 || i === chapter - 1) continue;
       if (spriteCache[i]) {
-        spriteCache[i].forEach((im) => { im.src = ''; });
+        spriteCache[i].forEach(disposeSpriteSheet);
         spriteCache[i] = null;
         spritePromises[i] = null;
       }
@@ -933,14 +963,15 @@
   function resizeTransitionCanvas() {
     const rect = canvasParallaxWrap.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvasW = Math.min(1080, Math.max(1, Math.round(rect.width * dpr)));
-    canvasH = Math.min(1920, Math.max(1, Math.round(rect.height * dpr)));
+    // 与源画幅高密度匹配，同时控制移动端填像素开销以稳锁 60fps
+    canvasW = Math.min(940, Math.max(1, Math.round(rect.width * dpr)));
+    canvasH = Math.min(1672, Math.max(1, Math.round(rect.height * dpr)));
     if (transitionCanvas.width !== canvasW || transitionCanvas.height !== canvasH) {
       transitionCanvas.width = canvasW;
       transitionCanvas.height = canvasH;
     }
     tCtx.imageSmoothingEnabled = true;
-    tCtx.imageSmoothingQuality = 'high';
+    tCtx.imageSmoothingQuality = 'medium';
   }
 
   function drawSpriteCell(sheets, frameIdx, alpha = 1) {
@@ -965,29 +996,41 @@
     tCtx.drawImage(sheet, sx, sy, CELL_W, CELL_H, dx, dy, dw, dh);
   }
 
-  // 60fps 帧间光学柔融：缓慢运镜下依然丝滑连贯，绝不跳帧卡顿
+  // 60fps 光学帧间微融：单帧保真占 72%，仅中段 28% 丝滑衔接，兼顾锐度与流畅
   function drawSpriteInterpolated(sheet, fFloat) {
     const clamped = Math.max(0, Math.min(SPRITE_FRAMES - 1, fFloat));
     const baseIdx = Math.floor(clamped);
     const nextIdx = Math.min(SPRITE_FRAMES - 1, baseIdx + 1);
     const blendRaw = clamped - baseIdx;
-    // 每帧前后各约 30% 时间保持单帧清晰，只在中段快速柔融 -> 既无跳帧也无重影发虚
-    const b = Math.max(0, Math.min(1, (blendRaw - 0.3) / 0.4));
+    const b = Math.max(0, Math.min(1, (blendRaw - 0.36) / 0.28));
     const blend = b * b * (3 - 2 * b);
 
     drawSpriteCell(sheet, baseIdx, 1);
-    if (nextIdx !== baseIdx && blend > 0.01) {
+    if (nextIdx !== baseIdx && blend > 0.015) {
       drawSpriteCell(sheet, nextIdx, blend);
     }
     tCtx.globalAlpha = 1;
   }
 
+  function setJourneyProgress(pct) {
+    const clamped = Math.max(0, Math.min(100, pct));
+    journeyBarFill.style.transform = `scaleX(${(clamped / 100).toFixed(4)})`;
+  }
+
   function swapStillImage(sceneIdx) {
     const safeIdx = Math.max(0, Math.min(5, sceneIdx));
     ensureStillLoaded(safeIdx);
-    sceneStills.forEach((el, idx) => {
-      el.classList.toggle('is-shown', idx === safeIdx);
-    });
+    const targetEl = sceneStills[safeIdx];
+    const apply = () => {
+      sceneStills.forEach((el, idx) => {
+        el.classList.toggle('is-shown', idx === safeIdx);
+      });
+    };
+    if (targetEl && !targetEl.complete && typeof targetEl.decode === 'function') {
+      targetEl.decode().then(apply).catch(apply);
+    } else {
+      apply();
+    }
   }
 
   function updateChrome(ch, progressPct = null) {
@@ -1001,7 +1044,7 @@
     if (hudResetBtn) hudResetBtn.hidden = litN === 0 && ch === 0;
 
     const pct = progressPct != null ? progressPct : (ch / 6) * 100;
-    journeyBarFill.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`;
+    setJourneyProgress(pct);
 
     if (journeyBarStatus) {
       if (isFlying) {
@@ -1009,7 +1052,7 @@
       } else if (ch === 0) {
         updatePreloadHint();
       } else {
-        journeyBarStatus.textContent = `已集 ${litN}/5 印 · 轻触下一站`;
+        journeyBarStatus.textContent = `已集 ${litN}/5 印 · 上滑赴下站`;
       }
     }
 
@@ -1100,12 +1143,13 @@
       }
 
       drawSpriteInterpolated(sheet, diff > 0 ? 0 : SPRITE_FRAMES - 1);
+      transitionCanvas.style.opacity = '0';
       transitionCanvas.classList.add('is-playing');
-      swapStillImage(nextCh);
+      let swappedToNext = false;
 
       const startPct = (fromCh / 6) * 100;
       const endPct = (nextCh / 6) * 100;
-      const duration = 2150;
+      const duration = 2050;
       const startTime = performance.now();
 
       updateChrome(nextCh, startPct);
@@ -1116,13 +1160,30 @@
         // 舒缓正弦缓入缓出：起步轻柔、中段匀速沉稳、落位如缓推展卷
         const ease = 0.5 - 0.5 * Math.cos(Math.PI * rawT);
 
+        // 首尾与 941×1672 超清底图丝滑叠化，彻底消除“高清→转场→高清”清晰度跳变
+        let canvasAlpha = 1;
+        if (rawT < 0.10) {
+          canvasAlpha = rawT / 0.10;
+        } else {
+          if (!swappedToNext) {
+            swappedToNext = true;
+            swapStillImage(nextCh);
+          }
+          if (rawT > 0.82) {
+            canvasAlpha = Math.max(0, 1 - (rawT - 0.82) / 0.18);
+          }
+        }
+        transitionCanvas.style.opacity = canvasAlpha.toFixed(3);
+
         const fFloat = diff > 0
           ? ease * (SPRITE_FRAMES - 1)
           : (1 - ease) * (SPRITE_FRAMES - 1);
-        drawSpriteInterpolated(sheet, fFloat);
+        if (canvasAlpha > 0.01) {
+          drawSpriteInterpolated(sheet, fFloat);
+        }
 
         const curPct = startPct + (endPct - startPct) * ease;
-        journeyBarFill.style.width = `${curPct.toFixed(1)}%`;
+        setJourneyProgress(curPct);
 
         if (rawT > 0.78 && flightCaption) {
           flightCaption.classList.remove('is-visible');
@@ -1135,16 +1196,16 @@
           activeAnimId = requestAnimationFrame(tick);
         } else {
           activeAnimId = null;
+          if (!swappedToNext) swapStillImage(nextCh);
           currentChapter = nextCh;
           isFlying = false;
           h5Stage.classList.remove('is-flying');
           if (flightCaption) flightCaption.classList.remove('is-visible');
+          transitionCanvas.style.opacity = '0';
+          transitionCanvas.classList.remove('is-playing');
           setVisibleOverlay(nextCh);
           updateChrome(nextCh);
           warmAhead(nextCh);
-          requestAnimationFrame(() => {
-            transitionCanvas.classList.remove('is-playing');
-          });
         }
       };
 
@@ -1155,6 +1216,7 @@
     // 情况 B：跨站直达 / 进出终章 / 极慢网兜底 -> 景深柔滑缩放淡入切场（绝不生硬硬切）
     isFlying = false;
     h5Stage.classList.remove('is-flying');
+    transitionCanvas.style.opacity = '0';
     transitionCanvas.classList.remove('is-playing');
     if (flightCaption) flightCaption.classList.remove('is-visible');
 
@@ -1170,8 +1232,27 @@
   }
 
   /* ========================================================================
-     7. 核心交互：点击画卷任意空白处跳转下一站 + 兼容轻滑与键盘
+     7. 核心交互：防误触空白跳站 + 轻滑/底部指引/键盘/侧边轴全方式畅行
      ======================================================================== */
+  let lastNudgeToastAt = 0;
+  function pulseCurrentStationGuides(ch) {
+    const ov = overlays[ch];
+    if (!ov) return;
+    const beacon = ov.querySelector('.spark-beacon');
+    const cue = ov.querySelector('.swipe-cue');
+    [beacon, cue].forEach((el) => {
+      if (!el) return;
+      el.classList.remove('is-nudged');
+      void el.offsetWidth;
+      el.classList.add('is-nudged');
+    });
+    const now = Date.now();
+    if (now - lastNudgeToastAt > 3600) {
+      lastNudgeToastAt = now;
+      showToast('轻触中间坐标展卷 · 上滑赴下一站');
+    }
+  }
+
   journeyViewport.addEventListener('click', (e) => {
     if (stationDialog.open || postcardDialog.open || easterDialog.open) return;
     if (currentChapter === 6) return; // 终章表单页不误触跳转
@@ -1183,7 +1264,14 @@
     }
 
     spawnTapRipple(e.clientX, e.clientY);
-    goToChapter(currentChapter + 1);
+    if (currentChapter === 0) {
+      // 序卷封面保持零门槛轻触启卷
+      goToChapter(1);
+    } else {
+      // 各历史站点防误触跳站：轻柔引导点当前坐标或上滑/点底部前进
+      sfx.gentle();
+      pulseCurrentStationGuides(currentChapter);
+    }
   });
 
   // 兼容习惯性上下轻滑手势（纯离散切换，彻底无滚动条卡顿）
@@ -1917,24 +2005,34 @@
     ctx.font = '600 24px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText('#九秩山河 #长征胜利90周年 · 吉林建筑科技学院', W / 2, 1848);
 
-    const url = await new Promise((resolve) => {
-      if (postcardCanvas.toBlob) {
-        postcardCanvas.toBlob((blob) => {
-          if (blob) {
-            if (currentPostcardBlobUrl) URL.revokeObjectURL(currentPostcardBlobUrl);
-            currentPostcardBlobUrl = URL.createObjectURL(blob);
-            resolve(currentPostcardBlobUrl);
-          } else {
-            resolve(postcardCanvas.toDataURL('image/png'));
-          }
-        }, 'image/png');
-      } else {
-        resolve(postcardCanvas.toDataURL('image/png'));
-      }
-    });
+    // 微信内置浏览器使用高画质 DataURL 以保证 iOS/安卓长按原图 100% 可保存；常规浏览器使用无损 PNG Blob 下载
+    let previewUrl;
+    let downloadUrl;
+    if (isWeChat) {
+      previewUrl = postcardCanvas.toDataURL('image/jpeg', 0.96);
+      downloadUrl = previewUrl;
+    } else {
+      downloadUrl = await new Promise((resolve) => {
+        if (postcardCanvas.toBlob) {
+          postcardCanvas.toBlob((blob) => {
+            if (blob) {
+              if (currentPostcardBlobUrl) URL.revokeObjectURL(currentPostcardBlobUrl);
+              currentPostcardBlobUrl = URL.createObjectURL(blob);
+              resolve(currentPostcardBlobUrl);
+            } else {
+              resolve(postcardCanvas.toDataURL('image/png'));
+            }
+          }, 'image/png');
+        } else {
+          resolve(postcardCanvas.toDataURL('image/png'));
+        }
+      });
+      previewUrl = downloadUrl;
+    }
 
     return {
-      url,
+      url: downloadUrl,
+      previewUrl,
       cardData: {
         img,
         sceneBg: scene.bg,
@@ -2048,9 +2146,9 @@
     e.preventDefault();
     try {
       await ensureRelayClaimed();
-      const { url, cardData } = await renderPostcard();
+      const { url, previewUrl, cardData } = await renderPostcard();
       latestCardData = cardData;
-      postcardPreviewImg.src = url;
+      postcardPreviewImg.src = previewUrl || url;
       downloadPostcardLink.href = url;
       sfx.stamp();
       applyPostcardViewMode('3d');
@@ -2068,6 +2166,23 @@
       showToast('明信片生成受阻，请重试');
     }
   });
+
+  if (downloadPostcardLink) {
+    downloadPostcardLink.addEventListener('click', (e) => {
+      if (isWeChat) {
+        e.preventDefault();
+        applyPostcardViewMode('flat');
+        if (postcardSaveTipText) {
+          postcardSaveTipText.textContent = '微信内请直接长按上方高清明信片，保存到手机相册';
+        }
+        const tipEl = document.getElementById('postcardSaveTip');
+        if (tipEl) {
+          tipEl.style.color = '#B52D23';
+          tipEl.style.fontWeight = '600';
+        }
+      }
+    });
+  }
 
   copyShareBtn.addEventListener('click', async () => {
     const shareUrl = `${window.location.origin}${window.location.pathname}`;

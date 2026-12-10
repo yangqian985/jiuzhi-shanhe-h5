@@ -596,15 +596,16 @@ button {
   object-position: center center;
   display: block;
   opacity: 0;
-  transform: scale(1.085);
-  transition: opacity 0.9s ease, transform 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(0, 0, 0) scale(1.06);
+  transition: opacity 0.65s ease, transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
+  backface-visibility: hidden;
 }
 
 .scene-still.is-shown {
   z-index: 2;
   opacity: 1;
-  transform: scale(1);
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 #transitionCanvas {
@@ -617,12 +618,11 @@ button {
   opacity: 0;
   pointer-events: none;
   transform: translateZ(0);
-  will-change: contents, opacity;
-  transition: opacity 0.24s ease;
+  will-change: opacity;
+  transition: opacity 0.16s ease;
 }
 
 #transitionCanvas.is-playing {
-  opacity: 1;
   transition: none;
 }
 
@@ -1393,10 +1393,12 @@ button {
   left: 0;
   top: 0;
   bottom: 0;
-  width: 0%;
+  width: 100%;
   border-radius: 99px;
   background: linear-gradient(90deg, var(--gold) 0%, var(--vermilion) 100%);
-  will-change: width;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 .jb-tick {
@@ -2377,7 +2379,12 @@ progress.loading-spinner:indeterminate {
   transform: translateY(-50%) translateX(3px);
 }
 
-/* 穿云过渡诗意微字幕（宣纸烫金双框题笺，与纸雕卷轴材质浑然一体） */
+.h5-stage.is-flying .rail-tip {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 穿云过渡诗意微字幕（宣纸烫金双框题笺，去实时模糊以保障60fps零掉帧） */
 .flight-caption {
   position: absolute;
   top: 18%;
@@ -2389,12 +2396,10 @@ progress.loading-spinner:indeterminate {
   gap: 11px;
   padding: 8px 18px;
   border-radius: 2px;
-  background: linear-gradient(180deg var(--in-oklab), rgba(253, 247, 236, 0.93), rgba(244, 231, 207, 0.89));
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
-  border: 1px solid rgba(184, 135, 63, 0.54);
+  background: linear-gradient(180deg, rgba(253, 247, 236, 0.97), rgba(244, 231, 207, 0.95));
+  border: 1px solid rgba(184, 135, 63, 0.56);
   box-shadow:
-    inset 0 0 0 2.5px rgba(253, 247, 236, 0.9),
+    inset 0 0 0 2.5px rgba(253, 247, 236, 0.92),
     inset 0 0 0 3.5px rgba(184, 135, 63, 0.28),
     0 2px 6px rgba(92, 62, 34, 0.08),
     0 10px 24px rgba(92, 62, 34, 0.14);
@@ -2407,7 +2412,24 @@ progress.loading-spinner:indeterminate {
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 防误触空白点击时，轻柔脉动提示当前站卷轴热点与前进按钮 */
+@keyframes nudgePulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  45% { transform: translate(-50%, -50%) scale(1.1); }
+}
+.spark-beacon.is-nudged {
+  animation: nudgePulse 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes cueNudge {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-3px); }
+}
+.swipe-cue.is-nudged {
+  animation: cueNudge 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .flight-caption::before,
